@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, jsonb, timestamp, unique } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, jsonb, timestamp, integer, index, unique } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -77,15 +77,30 @@ export const projects = pgTable("projects", {
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
 
-export const notificationChannels = pgTable("notification_channels", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  projectId: uuid("project_id")
-    .notNull()
-    .references(() => projects.id, { onDelete: "cascade" }),
-  channelType: text("channel_type").notNull(), // "slack", future: "discord", "email", "pagerduty"
-  config: jsonb("config").notNull(), // e.g. { channel: "#alerts", token: "..." } for slack
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+// Where a project's alerts are sent. One channel per type per project for now.
+export const notificationChannels = pgTable(
+  "notification_channels",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    channelType: text("channel_type").notNull(), // "slack", future: "discord", "email", "pagerduty"
+    label: text("label"), // what the user calls it, e.g. "#alerts". Not secret.
+    // The Slack webhook URL: anyone holding it can post to the channel, so it is encrypted
+    // like the AI keys (v1.<iv>.<tag>.<ciphertext>, see crypto.ts) and never sent back out.
+    secretEncrypted: text("secret_encrypted").notNull(),
+    secretHint: text("secret_hint").notNull(), // last 4 characters, safe to show
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    projectTypeUnique: unique("notification_channels_project_type_unique").on(
+      table.projectId,
+      table.channelType
+    ),
+  })
+);
 
 export type NotificationChannelRow = typeof notificationChannels.$inferSelect;
 export type NewNotificationChannelRow = typeof notificationChannels.$inferInsert;
@@ -133,3 +148,37 @@ export const signals = pgTable(
 
 export type SignalRow = typeof signals.$inferSelect;
 export type NewSignalRow = typeof signals.$inferInsert;
+
+export type DeliveryStatus = "pending" | "sent" | "failed";
+
+// One row per attempt to tell a channel about a signal. This is the Deliveries page's data.
+export const deliveries = pgTable(
+  "deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    signalId: uuid("signal_id")
+      .notNull()
+      .references(() => signals.id, { onDelete: "cascade" }),
+    // Kept for listing a project's deliveries without joining through signals.
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    // Removing a channel keeps the history; the row just stops pointing at it.
+    channelId: uuid("channel_id").references(() => notificationChannels.id, { onDelete: "set null" }),
+    channelType: text("channel_type").notNull(), // copied from the channel so history survives its removal
+    status: text("status").$type<DeliveryStatus>().notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    // why it failed; fixed, user-safe text (never Slack's own response). Null otherwise.
+    error: text("error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    // A retry or a repeated job finds the same row instead of messaging twice.
+    signalChannelUnique: unique("deliveries_signal_channel_unique").on(table.signalId, table.channelId),
+    projectCreatedIdx: index("deliveries_project_created_idx").on(table.projectId, table.createdAt),
+  })
+);
+
+export type DeliveryRow = typeof deliveries.$inferSelect;
+export type NewDeliveryRow = typeof deliveries.$inferInsert;

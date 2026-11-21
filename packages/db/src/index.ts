@@ -9,11 +9,29 @@ export {
   type NotificationChannelRow,
   type NewNotificationChannelRow,
 } from "./schema.js";
+export {
+  deliveries,
+  type DeliveryRow,
+  type NewDeliveryRow,
+  type DeliveryStatus,
+} from "./schema.js";
 export { signalsRepo, type SignalView, type ListSignalsOptions } from "./repos/signals.js";
+export {
+  deliveriesRepo,
+  type CreatePendingDeliveryInput,
+  type ListDeliveriesOptions,
+} from "./repos/deliveries.js";
 export { projectsRepo, type CreateProjectInput, type UpdateProjectInput } from "./repos/projects.js";
 export { authIdentitiesRepo } from "./repos/authIdentities.js";
 export { usersRepo, type GithubProfile } from "./repos/users.js";
 export { sourceConnectionsRepo } from "./repos/sourceConnections.js";
+export {
+  notificationChannelsRepo,
+  type CreateNotificationChannelInput,
+  type UpsertNotificationChannelInput,
+  type PublicNotificationChannel,
+  type NotificationChannelWithSecret,
+} from "./repos/notificationChannels.js";
 export type { CreateSourceConnectionResult } from "./repos/sourceConnections.js";
 export {
   aiModelConfigsRepo,
