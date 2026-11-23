@@ -12,6 +12,7 @@
     "@bother-me-not/contracts": "workspace:*",
     "@bother-me-not/db": "workspace:*",
     "@bother-me-not/domain": "workspace:*",
+    "@bother-me-not/notify": "workspace:*",
     "@bother-me-not/queue": "workspace:*",
     "@fastify/cookie": "^9.4.0",
     "@fastify/jwt": "^8.0.1",

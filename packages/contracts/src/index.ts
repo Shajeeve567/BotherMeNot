@@ -7,3 +7,4 @@ export * from "./aiConfig.schema.js";
 export * from "./connections.schema.js";
 
 export * from "./alerts.schema.js";
+export * from "./notificationChannels.schema.js";
