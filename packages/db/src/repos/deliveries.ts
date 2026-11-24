@@ -64,11 +64,7 @@ export const deliveriesRepo = {
     await db.update(deliveries).set({ status: "failed", error: message }).where(eq(deliveries.id, id));
   },
 
-  /**
-   * A project's deliveries, newest first. Same keyset pagination as signalsRepo.listByProject:
-   * the cursor is the last row's id, compared on (created_at, id). Returns one extra row
-   * when more exist; the caller uses it to build the next cursor.
-   */
+  /** A project's deliveries, newest first. Same keyset pagination as signalsRepo.listByProject. */
   async listByProject(projectId: string, opts: ListDeliveriesOptions): Promise<DeliveryRow[]> {
     const filters = [eq(deliveries.projectId, projectId)];
 
@@ -86,5 +82,10 @@ export const deliveriesRepo = {
       .where(and(...filters))
       .orderBy(desc(deliveries.createdAt), desc(deliveries.id))
       .limit(opts.limit + 1);
+  },
+
+  /** A temporary failure with attempts left: keeps status "pending", records why. */
+  async recordRetry(id: string, reason: string): Promise<void> {
+    await db.update(deliveries).set({ error: reason }).where(eq(deliveries.id, id));
   },
 };

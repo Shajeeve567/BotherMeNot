@@ -93,7 +93,6 @@ export function renderSlackMessage(alert: Alert): SlackMessage {
 
 // ---------------------------------------------------------------------------
 // send: POST the rendered message and turn Slack's answer into a SendResult.
-// Reasons are fixed text: never Slack's response body, never the webhook URL.
 // ---------------------------------------------------------------------------
 
 export async function sendSlackMessage(webhookUrl: string, alert: Alert): Promise<SendResult> {

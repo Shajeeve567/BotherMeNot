@@ -1,9 +1,10 @@
 import { Job, UnrecoverableError } from "bullmq";
-import type { ProcessSignalJobData } from "@bother-me-not/contracts";
-import { signalsRepo, projectsRepo, aiModelConfigsRepo } from "@bother-me-not/db";
+import { evaluationResultSchema, type EvaluationResult, type ProcessSignalJobData } from "@bother-me-not/contracts";
+import { signalsRepo, projectsRepo, aiModelConfigsRepo, type ProjectRow, type SignalRow } from "@bother-me-not/db";
 import { buildInstructions } from "./buildInstructions.js";
 import { formatSignal } from "./formatSignal.js";
 import { describeProviderFailure, isPermanentProviderError } from "./providerErrors.js";
+import { queueDeliveries } from "./queueDeliveries.js";
 import { resolveModel } from "./resolveModel.js";
 import { evaluateSignal } from "./signalAgent.js";
 
@@ -17,18 +18,28 @@ export async function handleSignal(job: Job<ProcessSignalJobData>): Promise<void
 
   await signalsRepo.updateStatus(signal.id, "processing");
 
+  // A retry after the AI already answered reuses that answer: no second bill, no changed mind.
+  const saved = evaluationResultSchema.safeParse(signal.formatted);
+  const decision = saved.success ? saved.data : await evaluate(signal, project);
+  if (!saved.success) await signalsRepo.updateFormatted(signal.id, decision);
+
+  // Outside evaluate's catch, so a queue or database problem is never blamed on the AI provider.
+  const queued = await queueDeliveries(signal, decision);
+
+  await signalsRepo.updateStatus(signal.id, "processed");
+  console.log(
+    `[ai-engine] signal ${signal.id}: deliver=${decision.deliver} urgency=${decision.urgency} model=${decision.model} queued=${queued}`
+  );
+}
+
+async function evaluate(signal: SignalRow, project: ProjectRow): Promise<EvaluationResult> {
   try {
     const aiConfig = await aiModelConfigsRepo.findWithKeyByProjectId(project.id);
-
-    const result = await evaluateSignal({
+    return await evaluateSignal({
       instructions: buildInstructions(project),
       prompt: formatSignal(signal),
       model: resolveModel(aiConfig),
     });
-
-    await signalsRepo.updateFormatted(signal.id, result);
-    await signalsRepo.updateStatus(signal.id, "processed");
-    console.log(`[ai-engine] signal ${signal.id}: deliver=${result.deliver} urgency=${result.urgency} model=${result.model}`);
   } catch (err) {
     // the stored reason is always fixed text, never the provider's own message
     if (isPermanentProviderError(err)) {

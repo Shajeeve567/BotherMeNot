@@ -20,7 +20,9 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@bother-me-not/domain": "workspace:*"
+    "@bother-me-not/domain": "workspace:*",
+    "@bother-me-not/queue": "workspace:*",
+    "@bother-me-not/contracts": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.1.0",
