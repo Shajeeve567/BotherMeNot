@@ -47,15 +47,6 @@
   margin-top: 40px;
 }
 
-.screenshot {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  margin-top: clamp(48px, 6vw, 80px);
-  border-radius: 20px;
-  background: var(--green-700);
-  box-shadow: 0 24px 48px -16px rgba(16, 76, 22, 0.55);
-}
-
 /* ── Decorations ── */
 
 .buzzer {
@@ -90,12 +81,15 @@
   pointer-events: none;
 }
 
-.chipMuted {
-  color: var(--grey-500);
+/* Filtered events: see-through, so they read as passing by rather than arriving. */
+.chipMuted,
+.chipFaint {
+  background: rgba(27, 27, 27, 0.4);
+  color: #c1d1bc;
 }
 
-.chipMuted > span {
-  text-decoration: line-through;
+.chipFaint {
+  background: rgba(27, 27, 27, 0.3);
 }
 
 .chipSignal {

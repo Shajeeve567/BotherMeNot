@@ -27,6 +27,7 @@
 .link {
   display: flex;
   align-items: center;
+  gap: 6px;
   height: 44px;
   padding: 0 16px;
   border-radius: 12px;
@@ -44,6 +45,7 @@
 }
 
 .active {
+  background: var(--ink-hover);
   color: var(--white);
 }
 

@@ -5,6 +5,7 @@ import { AiModelSection } from "./AiModelSection";
 import { DeleteSection } from "./DeleteSection";
 import { GeneralSection } from "./GeneralSection";
 import { GithubSection } from "./GithubSection";
+import { SlackSection } from "./SlackSection";
 
 /** One-shot banners driven by query params (?created=1 after create). */
 const ARRIVAL_NOTICES: Record<string, string> = {
@@ -40,6 +41,7 @@ export function ProjectSettingsPage() {
       <GeneralSection key={`general-${p.id}`} project={p} />
       <GithubSection projectId={p.id} />
       <AiModelSection key={`ai-${p.id}`} projectId={p.id} />
+      <SlackSection key={`slack-${p.id}`} projectId={p.id} />
       <DeleteSection project={p} />
     </>
   );

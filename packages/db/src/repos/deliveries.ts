@@ -1,6 +1,13 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import { db } from "../client.js";
-import { deliveries, type DeliveryRow } from "../schema.js";
+import { deliveries, notificationChannels, signals, type DeliveryRow } from "../schema.js";
+
+export interface DeliveryListRow extends DeliveryRow {
+  channelLabel: string | null;
+  signalType: string;
+  signalPayload: unknown;
+  signalFormatted: unknown;
+}
 
 export interface CreatePendingDeliveryInput {
   signalId: string;
@@ -64,8 +71,11 @@ export const deliveriesRepo = {
     await db.update(deliveries).set({ status: "failed", error: message }).where(eq(deliveries.id, id));
   },
 
-  /** A project's deliveries, newest first. Same keyset pagination as signalsRepo.listByProject. */
-  async listByProject(projectId: string, opts: ListDeliveriesOptions): Promise<DeliveryRow[]> {
+  /**
+   * A project's deliveries, newest first, each with the signal it was about and the channel's
+   * label (null once the channel is removed). Same keyset pagination as signalsRepo.listByProject.
+   */
+  async listByProject(projectId: string, opts: ListDeliveriesOptions): Promise<DeliveryListRow[]> {
     const filters = [eq(deliveries.projectId, projectId)];
 
     if (opts.cursor) {
@@ -77,8 +87,16 @@ export const deliveriesRepo = {
     }
 
     return db
-      .select()
+      .select({
+        ...getTableColumns(deliveries),
+        channelLabel: notificationChannels.label,
+        signalType: signals.type,
+        signalPayload: signals.payload,
+        signalFormatted: signals.formatted,
+      })
       .from(deliveries)
+      .innerJoin(signals, eq(signals.id, deliveries.signalId))
+      .leftJoin(notificationChannels, eq(notificationChannels.id, deliveries.channelId))
       .where(and(...filters))
       .orderBy(desc(deliveries.createdAt), desc(deliveries.id))
       .limit(opts.limit + 1);

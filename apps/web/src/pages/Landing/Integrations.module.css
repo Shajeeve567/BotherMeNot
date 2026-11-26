@@ -87,3 +87,16 @@
     white-space: nowrap;
   }
 }
+
+/* The whole section sits in its own darker green card. */
+.section {
+  padding: clamp(24px, 4vw, 48px);
+  border: 1px solid rgba(166, 199, 169, 0.2);
+  border-radius: clamp(24px, 3vw, 40px);
+  background: #2c5432;
+}
+
+.eyebrow {
+  padding-bottom: 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}

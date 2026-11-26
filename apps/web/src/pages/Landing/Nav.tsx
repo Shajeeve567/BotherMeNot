@@ -15,8 +15,11 @@ export function Nav() {
         <a href="#how" className={styles.link}>
           HOW IT WORKS
         </a>
+        <a href="#integrations" className={styles.link}>
+          INTEGRATIONS
+        </a>
         <a href={REPO_URL} target="_blank" rel="noopener" className={styles.link}>
-          GITHUB
+          GITHUB <span aria-hidden="true">↗</span>
         </a>
       </div>
 

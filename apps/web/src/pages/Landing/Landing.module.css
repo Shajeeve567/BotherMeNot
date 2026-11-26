@@ -40,6 +40,20 @@
   scroll-margin-top: 100px;
 }
 
+/* "01 / THE PROCESS ... LESS NOISE ↓": numbered label row above a section heading. */
+.eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-bottom: 28px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.15em;
+  color: #d1e0ca;
+}
+
 .h2 {
   font-family: var(--font-display);
   font-weight: 400;

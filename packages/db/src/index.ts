@@ -20,6 +20,7 @@ export {
   deliveriesRepo,
   type CreatePendingDeliveryInput,
   type ListDeliveriesOptions,
+  type DeliveryListRow,
 } from "./repos/deliveries.js";
 export { projectsRepo, type CreateProjectInput, type UpdateProjectInput } from "./repos/projects.js";
 export { authIdentitiesRepo } from "./repos/authIdentities.js";

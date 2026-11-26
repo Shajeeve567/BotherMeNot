@@ -12,8 +12,8 @@ export function Footer() {
       <div className={styles.grid}>
         <div className={styles.about}>
           <Brand size="lg" href="#top" />
-          <p className={styles.tagline}>See what’s important</p>
-          <p className={styles.blurb}>Only the GitHub events worth an interruption make it to Slack.</p>
+          <p className={styles.tagline}>See what’s important.</p>
+          <p className={styles.blurb}>Only the events worth an interruption make it to you.</p>
         </div>
 
         <nav className={styles.column} aria-labelledby="footer-product">
@@ -29,9 +29,9 @@ export function Footer() {
           <span id="footer-project" className={styles.heading}>
             PROJECT
           </span>
-          <a href={REPO_URL} target="_blank" rel="noopener" className={styles.link}>GitHub</a>
-          <a href={`${REPO_URL}/issues`} target="_blank" rel="noopener" className={styles.link}>Issues</a>
-          <a href={`${REPO_URL}/pulls`} target="_blank" rel="noopener" className={styles.link}>Pull requests</a>
+          <a href={REPO_URL} target="_blank" rel="noopener" className={styles.link}>
+            GitHub <span aria-hidden="true">↗</span>
+          </a>
         </nav>
       </div>
 

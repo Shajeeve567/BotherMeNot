@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import styles from "./PillLink.module.css";
 
 interface PillLinkProps {
-  variant: "ink" | "outline";
+  variant: "ink" | "outline" | "ghost";
   /** Internal route. */
   to?: string;
   /** External URL, opened in a new tab. */

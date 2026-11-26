@@ -60,3 +60,9 @@
   color: var(--mint-100);
   text-wrap: pretty;
 }
+
+/* A hairline above the section, with the eyebrow row sitting under it. */
+.section {
+  padding-top: 40px;
+  border-top: 1px solid rgba(166, 199, 169, 0.35);
+}

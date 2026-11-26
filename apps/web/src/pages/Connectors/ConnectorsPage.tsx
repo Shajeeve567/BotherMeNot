@@ -15,7 +15,7 @@ interface Connector {
   to?: string;
 }
 
-// Draft: a static list. Only GitHub works today; the rest show what is coming.
+// A static list. GitHub (events in) and Slack (alerts out) work today; the rest show what is coming.
 const CONNECTORS: Connector[] = [
   {
     id: "github",
@@ -25,7 +25,7 @@ const CONNECTORS: Connector[] = [
     to: "/dashboard/projects",
   },
   { id: "gitlab", name: "GitLab", blurb: "Merge requests and pipelines.", icon: "G" },
-  { id: "slack", name: "Slack", blurb: "Receive alerts in a channel.", icon: "S" },
+  { id: "slack", name: "Slack", blurb: "Receive alerts in a channel. Connect it in a project's settings.", icon: "S", to: "/dashboard/projects" },
   { id: "linear", name: "Linear", blurb: "Issues and cycle updates.", icon: "L" },
 ];
 

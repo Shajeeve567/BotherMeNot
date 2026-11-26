@@ -16,13 +16,18 @@ const STEPS = [
   {
     Icon: BellRing,
     title: "Ping only what matters",
-    body: "The events worth an interruption land in Slack. Everything else stays quiet until you go looking.",
+    body: "Only the events worth an interruption reach you. Everything else stays quiet until you go looking.",
   },
 ];
 
 export function HowItWorks() {
   return (
-    <section id="how" className={landing.section} aria-labelledby="how-heading">
+    <section id="how" className={`${landing.section} ${styles.section}`} aria-labelledby="how-heading">
+      <div className={landing.eyebrow}>
+        <span>01 / THE PROCESS</span>
+        <span aria-hidden="true">LESS NOISE, IN THREE STEPS ↓</span>
+      </div>
+
       <h2 id="how-heading" className={landing.h2}>
         How it works
       </h2>

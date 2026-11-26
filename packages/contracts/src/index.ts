@@ -8,3 +8,4 @@ export * from "./connections.schema.js";
 
 export * from "./alerts.schema.js";
 export * from "./notificationChannels.schema.js";
+export * from "./deliveries.schema.js";

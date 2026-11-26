@@ -1,7 +1,13 @@
-import type { SignalView, UpdateProjectBody, UpsertAiConfigBody } from "@bother-me-not/contracts";
+import type {
+  SignalView,
+  UpdateProjectBody,
+  UpsertAiConfigBody,
+  UpsertNotificationChannelBody,
+} from "@bother-me-not/contracts";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { aiConfigApi, type AiConfig } from "./aiConfig";
 import { alertsApi } from "./alerts";
+import { channelsApi, deliveriesApi, type NotificationChannel } from "./notifications";
 import { projectsApi, type Project, type RepoConnection } from "./projects";
 
 /**
@@ -15,6 +21,8 @@ export const keys = {
   connections: (id: string) => ["projects", id, "connections"] as const,
   githubRepos: (id: string, installationId: string) => ["projects", id, "github-repos", installationId] as const,
   alerts: (id: string, view: SignalView) => ["projects", id, "alerts", view] as const,
+  channels: (id: string) => ["projects", id, "channels"] as const,
+  deliveries: (id: string) => ["projects", id, "deliveries"] as const,
 };
 
 // ── Projects ──────────────────────────────────────────────────────────────
@@ -171,5 +179,53 @@ export function useRemoveAiConfig(projectId: string) {
   return useMutation({
     mutationFn: () => aiConfigApi.remove(projectId),
     onSuccess: () => qc.setQueryData<AiConfig | null>(keys.aiConfig(projectId), null),
+  });
+}
+
+// ── Notifications ─────────────────────────────────────────────────────────
+
+export function useChannels(projectId: string) {
+  return useQuery({
+    queryKey: keys.channels(projectId),
+    queryFn: ({ signal }) => channelsApi.list(projectId, signal),
+  });
+}
+
+export function useSaveChannel(projectId: string, type: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpsertNotificationChannelBody) => channelsApi.save(projectId, type, body),
+    onSuccess: (channel) =>
+      qc.setQueryData<NotificationChannel[]>(keys.channels(projectId), (list) => [
+        ...(list ?? []).filter((c) => c.channelType !== channel.channelType),
+        channel,
+      ]),
+  });
+}
+
+export function useRemoveChannel(projectId: string, type: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => channelsApi.remove(projectId, type),
+    onSuccess: () =>
+      qc.setQueryData<NotificationChannel[]>(keys.channels(projectId), (list) =>
+        list?.filter((c) => c.channelType !== type),
+      ),
+  });
+}
+
+export function useTestChannel(projectId: string, type: string) {
+  return useMutation({ mutationFn: () => channelsApi.test(projectId, type) });
+}
+
+/** A project's deliveries, newest first, one page per fetch. */
+export function useDeliveries(projectId: string) {
+  return useInfiniteQuery({
+    queryKey: keys.deliveries(projectId),
+    queryFn: ({ pageParam, signal }) => deliveriesApi.list(projectId, pageParam, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    // Pending ones settle within a few minutes; check again when the user comes back.
+    staleTime: 15_000,
   });
 }

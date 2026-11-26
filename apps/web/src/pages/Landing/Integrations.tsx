@@ -4,7 +4,16 @@ import styles from "./Integrations.module.css";
 
 export function Integrations() {
   return (
-    <section id="integrations" className={landing.section} aria-labelledby="integrations-heading">
+    <section
+      id="integrations"
+      className={`${landing.section} ${styles.section}`}
+      aria-labelledby="integrations-heading"
+    >
+      <div className={`${landing.eyebrow} ${styles.eyebrow}`}>
+        <span>02 / YOUR WORKFLOW</span>
+        <span aria-hidden="true">NO EXTRA INBOXES ↗</span>
+      </div>
+
       <h2 id="integrations-heading" className={landing.h2}>
         Integrations
       </h2>
@@ -25,7 +34,7 @@ export function Integrations() {
         </div>
         <span aria-hidden="true" className={styles.arrow}>→</span>
         <div className={styles.pill}>
-          <span className={styles.name}>Slack</span>
+          <span className={styles.name}>You</span>
           <span className={styles.caption}>only the signal</span>
         </div>
       </div>

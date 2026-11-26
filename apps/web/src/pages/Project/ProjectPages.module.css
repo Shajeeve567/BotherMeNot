@@ -83,3 +83,32 @@
   text-align: center;
   color: #23331f;
 }
+
+/* Deliveries */
+.badgeSent {
+  background: var(--success-tint);
+  color: var(--green-800);
+}
+
+.badgeFailed {
+  background: var(--danger-tint);
+  color: var(--danger-text);
+}
+
+.rowLink {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--paper-rule);
+  text-underline-offset: 3px;
+}
+
+.rowLink:hover {
+  text-decoration-color: currentColor;
+}
+
+.rowError {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--danger-text);
+}
