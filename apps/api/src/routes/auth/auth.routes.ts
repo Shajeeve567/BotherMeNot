@@ -94,13 +94,15 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
             accessToken: tokenData.access_token,
         });
 
-        const token = app.jwt.sign({ userId: user.id });
+        // `exp` makes the token itself stop working; maxAge makes the browser drop it at the same time
+        const token = app.jwt.sign({ userId: user.id }, { expiresIn: `${config.sessionDays}d` });
 
         reply.setCookie("session", token, {
             httpOnly: true,
             sameSite: "lax",
             secure: process.env.NODE_ENV === "production",
             path: "/",
+            maxAge: config.sessionDays * 24 * 60 * 60, // seconds
         });
 
         return reply.redirect(`${config.webBaseUrl}/dashboard`);

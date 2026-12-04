@@ -16,9 +16,18 @@ export async function registerAuth(app: FastifyInstance): Promise<void> {
 
     app.decorate("authenticate", async (request: FastifyRequest, reply: FastifyReply) => {
         try{
+            // also rejects an expired token: jwtVerify checks `exp` when the token has one
             await request.jwtVerify({ onlyCookie: true });
         } catch {
-            reply.code(401).send({ error: "Unauthorized" });
+            return reply.code(401).send({ error: "Unauthorized" });
+        }
+
+        // Only a real session passes: it names a user and carries an expiry. This retires the
+        // never-expiring cookies issued before sessions had a lifetime (those users sign in once
+        // more), and stops any other token we sign, like the GitHub install `state`, being used as one.
+        const claims = request.user as { userId?: unknown; exp?: unknown };
+        if (typeof claims.userId !== "string" || typeof claims.exp !== "number") {
+            return reply.code(401).send({ error: "Unauthorized" });
         }
     });
 }

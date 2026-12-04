@@ -23,6 +23,7 @@ export const config = {
     // where the browser is sent after login (apps/web)
     webBaseUrl: process.env.WEB_BASE_URL ?? "http://localhost:5173",
     jwtSecret: required("JWT_SECRET"),
+    sessionDays: 7,
     github: {
         clientId: required("GITHUB_OAUTH_CLIENT_ID"),
         clientSecret: required("GITHUB_OAUTH_CLIENT_SECRET"),
