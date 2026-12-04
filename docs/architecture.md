@@ -1,390 +1,340 @@
 # bother-me-not — Architecture
 
-A developer notification filter. GitHub sends events; this system decides whether they are worth interrupting you for, and if so, delivers them to Slack with the right urgency.
+A developer notification filter. GitHub sends events; an evaluator decides whether each one is worth interrupting you for; the ones that are get delivered to Slack.
+
+This document describes the system **as it is built today**. Planned work is marked as such, in [Build status](#build-status) and [Known gaps](#known-gaps).
 
 ---
 
 ## The core idea
 
-Most notification systems deliver everything. This one filters first. Every incoming signal passes through an **evaluator** that decides:
+Most notification tools deliver everything. This one filters first. Every incoming event (a **signal**) gets a **decision**:
 
-- Should this be delivered at all?
-- If yes — how urgent is it?
-- What should the message say?
+```ts
+{ deliver: boolean, urgency: "high" | "medium" | "low", reason: string, summary: string, score: 0–100, evaluator: "ai" | "rules", model?: string }
+```
 
-The evaluator can be AI-powered or rule-based. Both return the same contract. Everything downstream (delivery, storage, auditing) is identical regardless of which evaluator ran.
+- `deliver: false`: the signal is kept in the project's history (shown as "skipped") and nobody is interrupted.
+- `deliver: true`: one **delivery** is created per notification channel of the project and sent.
+
+The decision is **data, not an action**. The AI returns a yes/no; ordinary code acts on it. The model never sends anything itself (see [Design decisions](#design-decisions)).
 
 ---
 
 ## System overview
 
 ```
-GitHub Webhook
-      │
+GitHub App webhook
+      │  POST /webhooks/github/app
       ▼
-┌─────────────────────┐
-│     apps/api        │  Ingest · Verify · Normalize · Deduplicate · Route
-└────────┬────────────┘
-         │
-    ┌────┴────┐
-    │  Router │  Decides which evaluator path based on signal type / config
-    └────┬────┘
-         │
-┌────────┴────────────────────────────────┐
-│                                         │
-▼                                         ▼
-ai-engine-processing queue        signal-processing queue
-         │                                │
-         ▼                                ▼
-┌─────────────────┐             ┌──────────────────┐
-│  apps/ai-engine │             │   apps/worker    │
-│  (Mastra/Claude)│             │  (rule engine)   │
-└────────┬────────┘             └────────┬─────────┘
-         │                               │
-         └──────────────┬────────────────┘
-                        │
-                 EvaluationResult
-          { deliver, urgency, reason, evaluator }
-                        │
-                        ▼
-              ┌──────────────────┐
-              │  packages/notify │  Slack delivery
-              └──────────────────┘
-                        │
-              ┌─────────┴──────────┐
-              │                    │
-         high/medium            low urgency
-         → immediate         → batched digest
-              │                    │
-         Slack message        Digest cron job
+┌──────────────────────┐
+│ apps/api             │  verify HMAC · resolve repo → project · normalize · dedupe · route
+└─────────┬────────────┘
+          │ routeSignal(type)
+   ┌──────┴──────────────────────┐
+   ▼                             ▼
+ai-engine-processing         signal-processing
+   │                             │
+   ▼                             ▼
+┌──────────────────┐      ┌──────────────────┐
+│ apps/ai-engine   │      │ apps/worker      │
+│ Mastra agent     │      │ rules (STUB)     │
+└───────┬──────────┘      └──────────────────┘
+        │ decision saved on the signal (signals.formatted)
+        │ deliver = true → one deliveries row per channel
+        ▼
+notification-delivery
+        │
+        ▼
+┌──────────────────────────┐
+│ apps/worker              │  load delivery · decrypt channel secret · buildAlert · send
+│ handleDelivery           │
+└───────┬──────────────────┘
+        ▼
+packages/notify ── Slack incoming webhook
 ```
+
+Everything a user sees goes through `apps/web` (React), which talks only to `apps/api`.
 
 ---
 
 ## Monorepo structure
 
+pnpm workspace. Every package is TypeScript and consumed from source (`main: src/index.ts`).
+
 ```
 bother-me-not/
 ├── apps/
-│   ├── api/          Fastify server — webhook ingestion
-│   ├── worker/       BullMQ worker — rule-based evaluator
-│   └── ai-engine/    BullMQ worker — AI evaluator (Mastra + Claude)
+│   ├── api/         Fastify: auth, GitHub App webhook + setup, project REST API
+│   ├── ai-engine/   BullMQ worker: AI evaluation (Mastra), then queues deliveries
+│   ├── worker/      BullMQ workers: notification delivery, and the rules evaluator (stub)
+│   └── web/         React + Vite + TanStack Query: landing page and dashboard
 │
 └── packages/
-    ├── contracts/    Zod schemas + inferred types shared across all apps
-    ├── db/           Drizzle ORM — schema, migrations, repo layer
-    ├── domain/       Pure TypeScript types — Signal, EvaluationResult shapes
-    ├── queue/        BullMQ queue definitions (shared connection + queue names)
-    └── notify/       Slack delivery — called by both evaluators
+    ├── contracts/   Zod schemas + inferred types for HTTP bodies, AI output, job payloads
+    ├── db/          Drizzle schema, migrations, repos, secret encryption
+    ├── domain/      Plain TS types: Signal, SignalType, SignalStatus, SignalPayload
+    ├── queue/       BullMQ queue names, Redis connection, queue instances
+    ├── notify/      Channel senders (Slack), alert builder, enqueueDelivery
+    └── config/      Shared tsconfig
 ```
+
+### Dependency rules
+
+- `apps/*` depend on `packages/*`; packages never import apps.
+- `packages/db` is the only code that touches Postgres. Apps go through its **repos** (`signalsRepo`, `deliveriesRepo`, …), never raw queries.
+- `packages/notify`'s senders don't touch the database: they take data in and return a `SendResult`. The worker does all database work around them. (`enqueueDelivery` lives in `notify` and imports `packages/queue`, so importing `notify` opens Redis connections.)
+- `packages/contracts` is the source of truth for shapes that cross a process boundary. Types are inferred with `z.infer`, never hand-written twice.
 
 ---
 
-## Package responsibilities
+## Data model
 
-### `packages/contracts`
+Postgres 16, Drizzle ORM. Migrations in `packages/db/migrations` (`0000`–`0007`). Every `project_id` foreign key is `ON DELETE CASCADE`: deleting a project removes everything under it.
 
-The single source of truth for all data shapes that cross a process boundary (HTTP body, queue job payload, AI output).
-
-| Schema | Purpose |
-|---|---|
-| `signalSchema` | Validates the normalized signal shape |
-| `signalIntakeResponseSchema` | API response shape for webhook ingestion |
-| `aiOutputSchema` | What the AI model returns (no `evaluator` field — model does not self-label) |
-| `evaluationResultSchema` | `aiOutputSchema` extended with `evaluator: "ai" \| "rules"` — stamped by calling code |
-| `ProcessSignalJobData` | BullMQ job payload: `{ signalId: string, projectId: string }` |
-| `createProjectSchema` | Validated input for project creation |
-
-All schemas are Zod objects. TypeScript types are inferred from them with `z.infer` — never written manually.
-
-### `packages/domain`
-
-Pure TypeScript types for business concepts. No Zod, no runtime code — compile-time only.
-
-| Type | Purpose |
-|---|---|
-| `Signal` | The normalized, source-agnostic event |
-| `SignalStatus` | `received \| processing \| processed \| failed` |
-| `SignalSource` | `"github"` (extensible union) |
-| `SignalType` | All known event types |
-| `AIOutput` / `DeliveryDecision` | AI engine output shapes (to be unified with `EvaluationResult`) |
-
-### `packages/db`
-
-Drizzle ORM layer.
-
-**Schema:**
 ```
-users
-  id                  uuid PK
-  github_id           text UNIQUE NOT NULL
-  github_username     text NOT NULL
-  github_access_token text NOT NULL
-  created_at          timestamptz NOT NULL
-
-projects
-  id                      uuid PK
-  user_id                 uuid FK → users.id NOT NULL
-  name                    text NOT NULL
-  github_installation_id  text UNIQUE      (set after GitHub App is installed)
-  slack_channel           text             (per-project override; falls back to SLACK_DEFAULT_CHANNEL)
-  ai_context              text             (injected into agent system prompt)
-  created_at              timestamptz NOT NULL
-
-project_repos
-  id               uuid PK
-  project_id       uuid FK → projects.id NOT NULL
-  repo_full_name   text NOT NULL    (e.g. "owner/repo-name")
-  created_at       timestamptz NOT NULL
-  UNIQUE(project_id, repo_full_name)
-
-signals
-  id              uuid PK
-  project_id      uuid FK → projects.id   (nullable for legacy signals)
-  source          text           ("github")
-  external_id     text           (GitHub delivery ID — dedup key)
-  type            text           (event type)
-  payload         jsonb          (normalized SignalPayload)
-  raw_payload     jsonb          (original webhook body, untouched)
-  status          text           (received → processing → processed/failed)
-  received_at     timestamptz
+users ──< auth_identities
+  └──< projects
+         ├──< source_connections     which GitHub repos feed this project
+         ├──1 ai_model_configs       optional: the project's own model + key
+         ├──< notification_channels  where alerts go (Slack)
+         ├──< signals                incoming events + the decision
+         └──< deliveries             one row per attempt to tell a channel about a signal
 ```
 
-Uniqueness constraint on `(source, external_id, project_id)` — duplicate webhooks are safe. The constraint includes `project_id` to allow the same event to fan-out to multiple projects when a repo belongs to more than one installation.
+| Table | Key columns | Notes |
+|---|---|---|
+| `users` | `email`, `display_name`, `avatar_url` | No login data here. |
+| `auth_identities` | `user_id`, `provider`, `provider_account_id`, `access_token` | Unique `(provider, provider_account_id)`. GitHub today; a user can gain more providers later without schema change. The OAuth token is stored **unencrypted**. |
+| `projects` | `user_id`, `name`, `ai_context` | `ai_context` is free text added to the AI prompt. One owner per project. |
+| `source_connections` | `source_type`, `external_id` (installation id), `repo_id`, `repo_full_name` | Unique `(source_type, external_id, repo_id)`: **a repo feeds exactly one project**, which is how a webhook finds its project. `repo_id` survives renames; `repo_full_name` is display only. |
+| `ai_model_configs` | `provider`, `model`, `api_key_encrypted`, `key_hint` | `project_id` unique: one config per project. Stored key always belongs to the stored provider. |
+| `notification_channels` | `channel_type`, `label`, `secret_encrypted`, `secret_hint` | Unique `(project_id, channel_type)`: one Slack channel per project. The secret is the Slack webhook URL. |
+| `signals` | `source`, `external_id`, `type`, `payload`, `raw_payload`, `status`, `formatted`, `error` | Unique `(source, external_id, project_id)` makes ingestion idempotent. `formatted` holds the decision. `error` is fixed, user-safe text. |
+| `deliveries` | `signal_id`, `channel_id`, `channel_type`, `status`, `attempts`, `error`, `sent_at` | Unique `(signal_id, channel_id)`: a retry finds the same row instead of sending twice. `channel_id` is `ON DELETE SET NULL` and `channel_type` is copied, so history survives removing a channel. Indexed on `(project_id, created_at)`. |
 
-**Repo methods — signals:**
-- `insertSignal` — idempotent insert with conflict detection
-- `findById` — lookup by UUID
-- `findBySourceAndExternalId` — dedup check
-- `updateStatus` — lifecycle transitions
-- `updateFormatted` — store AI output alongside the signal
+**Signal status:** `received` → `processing` → `processed` or `failed`.
+**Delivery status:** `pending` (queued, or retrying with `error` set) → `sent` or `failed`.
 
-**Repo methods — users:**
-- `upsert` — find-or-create on GitHub OAuth callback
+### Secrets
 
-**Repo methods — projects:**
-- `create`, `findById`, `findByUserId`, `findByInstallationId`, `update`, `delete`
+`packages/db/src/crypto.ts`: AES-256-GCM with a 32-byte `ENCRYPTION_KEY`. Stored as `v1.<iv>.<tag>.<ciphertext>`. The **project id is the additional authenticated data**, so a ciphertext copied into another project's row fails to decrypt.
 
-**Repo methods — project_repos:**
-- `addRepo`, `removeRepo`, `findByProjectId`
+Each secret-holding repo has *public* reads that never select the encrypted column, and exactly one method that decrypts:
 
-### `packages/queue`
+| Secret | Decrypting method | Used by |
+|---|---|---|
+| AI API key | `aiModelConfigsRepo.findWithKeyByProjectId` | AI engine |
+| Slack webhook URL | `notificationChannelsRepo.findWithSecretById(id, projectId)` | delivery worker, test-send route |
 
-BullMQ queue definitions. Both queues share a single Redis connection config.
-
-| Queue name | Consumer |
-|---|---|
-| `ai-engine-processing` | `apps/ai-engine` |
-| `signal-processing` | `apps/worker` |
-
-### `packages/notify`
-
-Slack delivery. Called by both evaluators after they produce an `EvaluationResult`. Currently empty — v1 target.
-
-### `packages/config`
-
-Shared TypeScript compiler config (`tsconfig.base.json`).
+Only the last 4 characters (`*_hint`) ever reach the browser.
 
 ---
 
-## Apps
+## Request and job flows
 
-### `apps/api`
+### 1. Sign-in (GitHub OAuth)
 
-**Fastify** HTTP server. Entry point for all external events and the user-facing REST API.
+`GET /auth/github` → GitHub → `GET /auth/github/callback` → `usersRepo.findOrCreateFromGithub` (user + identity created in one transaction; token refreshed on later logins) → a JWT `{ userId }` set as the httpOnly `session` cookie → redirect to the web app. Every `/api/*` route uses `app.authenticate`, which verifies that cookie.
 
-**Auth plugin (`src/plugins/auth.ts`):** registers `@fastify/jwt` + `@fastify/cookie`. Exposes a `request.authenticate()` decorator that verifies the JWT from the session cookie and attaches `request.user`.
+### 2. Connecting repositories (GitHub App)
 
-**Route groups:**
+1. `POST /api/projects/:id/connect`. If the app is already installed on the user's GitHub account, return `{ installationId }` and the web app shows its repo picker. Otherwise return an install URL carrying a 10-minute signed `state` `{ projectId, uid }` (`uid`, not `userId`, so it can never be used as a session token).
+2. GitHub redirects to `GET /github-app/setup`. The API verifies the `state`, re-checks the project owner, **confirms with GitHub that the installation belongs to this user** (installation ids are guessable), then redirects to the project's Settings page.
+3. The repo picker: `GET /api/projects/:id/github/repos` lists what the installation can see; `POST` links one repo (`sourceConnectionsRepo.create`, `409` if another project already owns it). The repo name is read from GitHub, never trusted from the client.
+
+### 3. Ingestion: `POST /webhooks/github/app` (synchronous, fast)
+
+```
+verify X-Hub-Signature-256 with GITHUB_APP_WEBHOOK_SECRET     → 401 if bad, 400 if headers missing
+installation.deleted          → delete all connections of that installation
+installation_repositories     → delete connections for removed repos
+other events:
+  find project by (installation.id, repository.id)            → 200 no-op if not connected
+  normalizeGithubPayload(event, deliveryId, payload)          → 200 no-op if not a tracked event
+  signalsRepo.insertSignal(...)                               → idempotent on (source, deliveryId, project)
+  if new: routeSignal(type) → enqueue { signalId } on ONE queue
+reply 200 { received, signalId, duplicate }
+```
+
+Tracked events (`normalize-github.ts`):
+
+| GitHub event | Signal type |
+|---|---|
+| `issues` · opened | `issue_created` |
+| `issue_comment` · created | `issue_commented` |
+| `pull_request` · opened / synchronize | `pr_opened` / `pr_synchronized` |
+| `check_run` · conclusion failure / success | `ci_run_failed` / `ci_run_succeeded` |
+
+`routeSignal` sends `ci_run_succeeded` to the rules queue and everything else to the AI queue.
+
+### 4. AI evaluation: `apps/ai-engine` `handleSignal`
+
+```
+load signal (missing → UnrecoverableError) · already processed → return
+load project · status = processing
+decision = signals.formatted if it already holds a valid decision      ← a retry never pays for a second AI call
+         : evaluate(): resolveModel(project config or default) → Mastra agent with
+                       buildInstructions(project) + formatSignal(signal), structured output = aiOutputSchema
+           stamp evaluator = "ai", model = id → save to signals.formatted
+queueDeliveries(signal, decision)    ← outside the provider error handling
+status = processed                   ← always last
+```
+
+- **Model choice** (`resolveModel`): the project's own `ai_model_configs` row wins. Otherwise the server default `google/gemini-3.8-flash` with `GOOGLE_GENERATIVE_AI_API_KEY`. There is deliberately **no fallback** from a failing project key to the server key.
+- **Provider errors** (`providerErrors.ts`): an `AI_APICallError` the SDK marks not retryable (bad key, unknown model, bad request) is permanent → `markFailed` with fixed text + `UnrecoverableError`. Anything else → `markFailed("temporary problem")` and rethrow for BullMQ retry. Stored text is never the provider's message, which can echo part of the key.
+- **Order matters**: the decision is saved before deliveries are queued, and the signal is marked processed only after. If queuing fails, the retry reuses the saved decision and the early `processed` return can never skip an unqueued alert.
+
+### 5. Queuing deliveries: `queueDeliveries`
+
+```
+deliver = false            → nothing
+deliver = true             → for each notification channel of the project:
+                               deliveriesRepo.createPending(...)   (returns the existing row if any)
+                               enqueueDelivery(delivery.id)        (jobId = delivery id)
+no channels                → nothing; the web app shows "No destination"
+```
+
+Both steps are safe to repeat: the unique `(signal_id, channel_id)` key and BullMQ's `jobId` each stop duplicates.
+
+### 6. Delivery: `apps/worker` `handleDelivery`
+
+The job carries only `{ deliveryId }`: no message, no channel, no secret (Redis stores jobs in plain text).
+
+| Step | If it goes wrong |
+|---|---|
+| load delivery | missing → `UnrecoverableError` |
+| `status === "sent"` | return (duplicate guard) |
+| channel id null / channel gone | fail "Channel was removed" |
+| `getSender(channel.channelType)` | fail "This channel type is not supported" |
+| load signal, `evaluationResultSchema.safeParse(formatted)` | fail "No AI decision to send" |
+| `incrementAttempts` → `buildAlert` → `sender.send(secret, alert)` | see below |
+
+| `SendResult` | Action | Row |
+|---|---|---|
+| ok | `markSent` | `sent` |
+| permanent, or last attempt | `markFailed` + `UnrecoverableError` | `failed` + reason |
+| temporary, attempts left | `recordRetry` + throw → BullMQ retries | `pending` + reason |
+
+The worker's `failed` event is a safety net: after the last attempt of an unexpected error (database down, decryption failed) it marks the delivery failed, so no row stays `pending` forever.
+
+**Delivery is at-least-once.** If the worker dies after Slack accepted the message but before `markSent`, the retry sends it again. A webhook can't report "already received", so this window is accepted.
+
+### 7. `packages/notify`
+
+| File | Role |
+|---|---|
+| `types.ts` | `Alert` (neutral: urgency, summary, reason, eventType, repo, title, url), `SendResult`, `ChannelSender` |
+| `alerts.ts` | `buildAlert(signal, decision)`: trims, falls back (empty summary → title, empty title → "Untitled event", empty url → null). `testAlert()` for the test button. |
+| `http.ts` | `postJson`: 10 s timeout, `redirect: "error"`, response body discarded. `isTemporaryStatus`: 429 and 5xx. |
+| `senders/slack.ts` | `validateSlackWebhookUrl` (https, host exactly `hooks.slack.com`, no credentials/query, `/services/` + 3 parts), `renderSlackMessage` (Block Kit, escapes `& < >` so a title can't `@channel`), `sendSlackMessage` (re-validates, maps status → `SendResult` with fixed reasons) |
+| `registry.ts` | `getSender(type)`: `Record<ChannelType, ChannelSender>`, so adding a type without a sender fails to compile |
+| `enqueue-notify.ts` | `enqueueDelivery(deliveryId)` |
+
+Adding a platform means: a sender in `senders/`, one entry in the registry, the value in `ChannelType`, and a form in the web app. Nothing in the worker or the AI engine changes.
+
+---
+
+## Queues
+
+`packages/queue`. Redis 7, one shared connection (`REDIS_HOST` / `REDIS_PORT`).
+
+| Queue | Job | Consumer | Retry policy |
+|---|---|---|---|
+| `ai-engine-processing` | `{ signalId }` | `apps/ai-engine` | 5 attempts, exponential from 15 s (provider overloads last minutes) |
+| `signal-processing` | `{ signalId }` | `apps/worker` (stub) | 3 attempts, exponential from 1 s |
+| `notification-delivery` | `{ deliveryId }`, `jobId = deliveryId` | `apps/worker` | 5 attempts (`DELIVERY_ATTEMPTS`), exponential from 10 s, failed jobs kept 7 days |
+
+The AI and rules job options are set in `apps/api/src/routes/signals/enqueue.ts`; the delivery options in `packages/notify/src/enqueue-notify.ts`.
+
+---
+
+## HTTP API (`apps/api`)
+
+All `/api/*` routes require the session cookie and check ownership with `requireOwnedProject`, which answers **404** for a missing project and for someone else's alike, so ids of other users' projects are never confirmed.
 
 | Route | Purpose |
 |---|---|
-| `GET /auth/github` | Redirects to GitHub OAuth |
-| `GET /auth/github/callback` | Exchanges code for token, upserts user, sets JWT cookie |
-| `GET /auth/me` | Returns current authenticated user |
-| `POST /api/projects` | Creates a project; returns `{ id, connectUrl }` where `connectUrl` is the GitHub App install URL with `?state=<projectId>` |
-| `GET /api/projects` | Lists the current user's projects |
-| `GET /api/projects/:id` | Gets project + repo list |
-| `PATCH /api/projects/:id` | Updates name / ai_context / slack_channel |
-| `DELETE /api/projects/:id` | Deletes project |
-| `POST /webhooks/github/app` | GitHub App webhook — all installations fan in here |
-| `POST /webhooks/github` | Legacy single-repo webhook (kept for local dev / testing) |
+| `GET /health` | Liveness |
+| `GET /auth/github`, `GET /auth/github/callback`, `GET /auth/me`, `POST /auth/logout` | GitHub OAuth session |
+| `POST /webhooks/github/app` | GitHub App webhook (HMAC verified, no session) |
+| `GET /github-app/setup` | Post-install redirect from GitHub |
+| `POST /api/projects`, `GET /api/projects`, `GET/PATCH/DELETE /api/projects/:id` | Project CRUD |
+| `POST /api/projects/:id/connect` | Start or skip the GitHub App install |
+| `GET/POST /api/projects/:id/github/repos`, `GET /api/projects/:id/connections` | Repo picker and linked repos |
+| `GET/PUT/DELETE /api/projects/:id/ai-config` | Project's own model + key |
+| `GET /api/projects/:id/signals?view=all\|delivered\|skipped\|failed` | Alerts, keyset-paginated |
+| `GET /api/projects/:id/notification-channels` | Channels, public fields only |
+| `PUT/DELETE /api/projects/:id/notification-channels/:type` | Connect (validated by the sender) / disconnect |
+| `POST /api/projects/:id/notification-channels/:type/test` | Send `testAlert()`; answers `200 { sent }` or `200 { sent: false, reason }` |
+| `GET /api/projects/:id/deliveries` | Delivery history with the alert's summary, keyset-paginated |
 
-**GitHub App webhook responsibilities (`POST /webhooks/github/app`):**
-1. Verify HMAC-SHA256 using `GITHUB_APP_WEBHOOK_SECRET`
-2. Handle `installation` event → associate `installation.id` with the project identified by the `state` param
-3. Handle `installation_repositories` event → sync repos into `project_repos`
-4. All other events → look up project by `installation.id`, normalize payload → `Signal` with `project_id`, deduplicate, route to one queue with `{ signalId, projectId }`
-
-The routing decision (`ai` path vs `rules` path) lives here and is the only place it is made.
-
-### `apps/worker`
-
-**BullMQ worker** consuming `signal-processing`. The cheap, rule-based evaluation path.
-
-Responsibilities:
-- Apply deterministic rules to produce an `EvaluationResult`
-- No LLM calls, no token cost
-- Call `packages/notify` with the result
-- Update signal status
-
-Example rules (to be implemented):
-- `ci_run_succeeded` → `deliver: false`
-- `ci_run_failed` on default branch → `deliver: true, urgency: "high"`
-- PR from dependabot → `deliver: false`
-
-### `apps/ai-engine`
-
-**BullMQ worker** consuming `ai-engine-processing`. The AI evaluation path.
-
-Responsibilities:
-- Fetch signal from DB
-- Format signal as readable text prompt
-- Run through Mastra agent (Claude)
-- Receive structured `EvaluationResult`
-- Persist result to DB
-- Call `packages/notify` if `deliver: true`
-- Update signal status
-
-**AI stack:** Mastra (`@mastra/core`) + Google Gemini (`@ai-sdk/google`, `gemini-2.5-flash`)
-
-**Internal file structure:**
-```
-apps/ai-engine/src/
-  index.ts          BullMQ worker setup — registers handler
-  handle.ts         Job handler — orchestrates the full flow
-  signalAgent.ts    Mastra agent definition + system prompt
-  formatSignal.ts   Signal → prompt string (pure function, no side effects)
-```
+Validation errors from Zod become `400 { error: "Validation failed", issues }` in the shared error handler; anything else is logged and answered with a generic `500`.
 
 ---
 
-## Data flow (detailed)
+## Web app (`apps/web`)
 
-### Ingestion path (synchronous, < 10s)
+React 19, React Router, TanStack Query, CSS modules with tokens in `styles/tokens.css`. Vite proxies `/api` and `/auth` to the API, so the session cookie is first-party.
 
-```
-POST /webhooks/github/app
-  → verify HMAC-SHA256 (GITHUB_APP_WEBHOOK_SECRET)       (reject 401 if invalid)
-  → if installation/installation_repositories event
-      → associate installation.id with project or sync repos
-      → return 200 immediately
-  → parse headers: delivery ID, event                    (reject 400 if missing)
-  → look up project by installation.id                   (reject 404 if unknown installation)
-  → normalizeGithubPayload()                             (returns null if unrecognised → 200 no-op)
-  → signalsRepo.insertSignal({ ...signal, projectId })   (idempotent — dedup on source+externalId+projectId)
-  → if !duplicate → enqueue { signalId, projectId } to ONE queue
-  → return { received: true, signalId, duplicate }
-```
+| Route | Page |
+|---|---|
+| `/` | Landing page, with an interactive client-side demo of the filter |
+| `/signin` | GitHub sign-in |
+| `/dashboard/connectors` | Sources and destinations (GitHub, Slack; others "coming soon") |
+| `/dashboard/projects` | Project list and creation |
+| `/dashboard/projects/:id` | Alerts (all / delivered / skipped / failed) |
+| `…/context` | The project's AI context |
+| `…/rules` | Placeholder |
+| `…/deliveries` | Delivery history; points to Settings when no channel is connected |
+| `…/settings` | General, GitHub repos, AI model, Slack, delete |
 
-### AI evaluation path (async, background)
-
-```
-job dequeued from ai-engine-processing  { signalId, projectId }
-  → signalsRepo.findById(signalId)
-  → projectsRepo.findById(projectId)
-  → updateStatus("processing")
-  → formatSignal(signal, project.aiContext) → string
-  → signalAgent.generate(prompt, { structuredOutput: { schema: aiOutputSchema } })
-  → stamp result.evaluator = "ai"
-  → signalsRepo.updateFormatted(signalId, result)
-  → if deliver → notify(signal, result, { slackChannel: project.slackChannel ?? SLACK_DEFAULT_CHANNEL })
-  → updateStatus("processed")
-  → [on error] updateStatus("failed"), rethrow for BullMQ retry
-```
-
-### Rule evaluation path (async, background)
-
-```
-job dequeued from signal-processing
-  → signalsRepo.findById(signalId)
-  → updateStatus("processing")
-  → applyRules(signal) → EvaluationResult
-  → if deliver → notify(signal, result)
-  → updateStatus("processed")
-```
+API calls live in `src/lib/*` (`api.ts` client, `projects.ts`, `aiConfig.ts`, `alerts.ts`, `notifications.ts`) and query hooks in `src/lib/queries.ts`. Forms validate with the same Zod schemas as the API.
 
 ---
 
-## The shared contract
+## Security model
 
-Both evaluators must return this shape. Nothing downstream cares which evaluator ran.
-
-```ts
-// packages/contracts/src/evalution.schema.ts
-
-// What the AI model returns — model does NOT self-label
-const aiOutputSchema = z.object({
-  deliver:  z.boolean(),
-  urgency:  z.enum(["high", "medium", "low"]),
-  reason:   z.string(),   // audit trail
-  summary:  z.string(),   // pre-formatted message for Slack
-  score:    z.number(),
-});
-
-// Calling code stamps the evaluator field after receiving model output
-const evaluationResultSchema = aiOutputSchema.extend({
-  evaluator: z.enum(["ai", "rules"]),
-});
-```
-
-The split ensures the model never has to classify itself, which prevents prompt-injection attacks that could force the model to claim it is the `"rules"` evaluator.
-
----
-
-## Notification delivery
-
-### Immediate (high / medium urgency)
-
-Slack message posted to `project.slack_channel` if set, otherwise falls back to `SLACK_DEFAULT_CHANNEL`. The message body comes from `result.summary`.
-
-### Digest (low urgency)
-
-Low-priority signals are batched and sent as a single digest on a cron schedule (`DIGEST_CRON`, default every hour). Keeps the channel clean.
-
-### Escalation
-
-Unacknowledged high-priority alerts escalate after `SLACK_ESCALATION_TIMEOUT_MINUTES` (default 30 min).
-
----
-
-## Infrastructure
-
-Local dev runs fully in Docker:
-
-```yaml
-postgres:16    port 5435   (notification_db)
-redis:7        port 6379
-```
-
-Start with: `docker compose up -d`
-
-Apps run outside Docker in dev, connecting to the containerised services.
+| Concern | Measure |
+|---|---|
+| Forged webhooks | HMAC-SHA256 over the raw body with `GITHUB_APP_WEBHOOK_SECRET` |
+| Spoofed installation | `/github-app/setup` asks GitHub whether the installation belongs to the user |
+| Cross-project access | Every route goes through `requireOwnedProject`; secret reads also require the project id |
+| Stolen database rows | AI keys and Slack webhooks encrypted with AES-GCM, bound to their project |
+| SSRF via a webhook URL | Slack URLs validated on save **and** before every send; redirects refused |
+| Prompt injection | Outside text is wrapped in `<content>` and declared data in the system prompt; the model returns a boolean, not an action, and doesn't label itself as the evaluator |
+| Leaking secrets in errors | Every stored error (`signals.error`, `deliveries.error`) and API error message is fixed text |
+| `@channel` spam from titles | Slack mrkdwn escaping in `renderSlackMessage` |
 
 ---
 
 ## Environment variables
 
-| Variable | Required | Purpose |
+| Variable | Used by | Purpose |
 |---|---|---|
-| `DATABASE_URL` | ✅ | Postgres connection string |
-| `REDIS_HOST` / `REDIS_PORT` | ✅ | BullMQ connection |
-| `GITHUB_APP_ID` | ✅ | GitHub App ID |
-| `GITHUB_APP_CLIENT_ID` | ✅ | OAuth client ID |
-| `GITHUB_APP_CLIENT_SECRET` | ✅ | OAuth client secret |
-| `GITHUB_APP_PRIVATE_KEY` | ✅ | PEM key for GitHub App JWT auth (base64 encoded) |
-| `GITHUB_APP_WEBHOOK_SECRET` | ✅ | HMAC verification for App webhook events |
-| `GITHUB_WEBHOOK_SECRET` | optional | Legacy single-repo webhook (local dev / testing only) |
-| `JWT_SECRET` | ✅ | Signs user session tokens |
-| `APP_URL` | ✅ | OAuth callback base URL (e.g. `http://localhost:3000`) |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | ✅ (ai-engine) | Gemini API access |
-| `SLACK_BOT_TOKEN` | ✅ (notify) | Slack bot posting token |
-| `SLACK_DEFAULT_CHANNEL` | ✅ (notify) | Fallback channel (overridden by `project.slack_channel`) |
-| `SLACK_SIGNING_SECRET` | ✅ (notify) | Verify Slack callbacks |
-| `SLACK_ESCALATION_TIMEOUT_MINUTES` | optional | Default: 30 |
-| `EMBEDDINGS_MODEL` | future | pgvector correlation stage |
-| `DIGEST_CRON` | optional | Default: `0 * * * *` (hourly) |
-| `PORT` | optional | API server port, default 3000 |
+| `DATABASE_URL` | db | Postgres connection |
+| `REDIS_HOST`, `REDIS_PORT` | queue, worker | BullMQ (defaults `localhost:6379`) |
+| `ENCRYPTION_KEY` | db | 64 hex chars; checked at boot by `assertEncryptionKey()` in api, ai-engine and worker |
+| `JWT_SECRET` | api | Signs the session cookie and the GitHub install `state` |
+| `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_OAUTH_REDIRECT_URI` | api | Sign-in (redirect defaults to `API_BASE_URL/auth/github/callback`) |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY` (base64 PEM), `GITHUB_APP_WEBHOOK_SECRET` | api | GitHub App; the private key is parsed at boot |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | ai-engine | Default model's key, used only by projects without their own config |
+| `API_BASE_URL`, `WEB_BASE_URL`, `PORT` | api | Defaults `http://localhost:3000`, `http://localhost:5173`, `3000` |
+| `NODE_ENV` | api | `production` makes the session cookie `secure` |
+
+Present in `.env` but **not read by any code**: `GITHUB_WEBHOOK_SECRET` (the old single-repo webhook was removed), `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_REDIRECT_URI` (Slack uses incoming webhooks, not OAuth).
+
+---
+
+## Local development
+
+```bash
+docker compose up -d     # postgres:16 on 5435, redis:7 on 6379
+pnpm db:migrate
+pnpm dev                 # every app and package in watch mode
+```
+
+GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/github/app`, e.g. an ngrok tunnel set as the GitHub App's webhook URL. Slack needs an incoming webhook URL, saved in a project's Settings.
 
 ---
 
@@ -392,87 +342,110 @@ Apps run outside Docker in dev, connecting to the containerised services.
 
 | Component | Status | Notes |
 |---|---|---|
-| `apps/api` — ingestion, verification, dedup, routing | ✅ Done | Legacy single-repo webhook |
-| `apps/api` — GitHub App webhook + installation flow | ❌ Not started | New route group needed |
-| `apps/api` — GitHub OAuth + session auth | ❌ Not started | `@fastify/jwt`, `@fastify/cookie`, auth plugin |
-| `apps/api` — project CRUD routes | ❌ Not started | Requires auth middleware |
-| `packages/db` — users, projects, project_repos tables | ❌ Not started | Migration needed |
-| `packages/db` — signals.project_id column | ❌ Not started | Nullable FK, update dedup constraint |
-| `packages/db` — project/user repo methods | ❌ Not started | |
-| `packages/queue` — queue definitions | ✅ Done | |
-| `packages/contracts` — signal + evaluation schemas | ✅ Done | `aiOutputSchema` / `evaluationResultSchema` split done |
-| `packages/contracts` — `ProcessSignalJobData` with `projectId` | ❌ Not started | Needs `projectId: string` added |
-| `apps/ai-engine` — Mastra agent + structured output | ✅ Done | Google Gemini, `structuredOutput` API |
-| `apps/ai-engine` — `formatSignal.ts` | ❌ Not started | Pure fn: signal + project context → prompt string |
-| `apps/ai-engine` — `handle.ts` full flow | ❌ Not started | Load project, inject context, persist result, notify |
-| `apps/worker` — rule engine | 🔧 Stub | Handler logs only; no rules implemented |
-| `packages/notify` — Slack delivery | ❌ Not started | `@slack/web-api`, per-project channel support |
-| Digest batch job | ❌ Not started | Cron + low-urgency accumulation |
-| Slack escalation | ❌ Not started | Timeout + re-alert logic |
+| GitHub OAuth sign-in + session | ✅ Done | |
+| Projects CRUD, GitHub App install, repo picker | ✅ Done | |
+| Webhook ingestion (verify, route by repo, normalize, dedupe) | ✅ Done | 6 event types |
+| AI evaluation with per-project model and context | ✅ Done | Verified with Gemini. Anthropic and OpenAI can be chosen in Settings but haven't been tested end to end. |
+| Notification channels (Slack) + test send | ✅ Done | Verified against real Slack |
+| Delivery queue, worker, retries, history | ✅ Done | Verified end to end: real issue → AI → Slack (Dec 2026) |
+| Web: alerts, AI context, settings, deliveries, landing page | ✅ Done | |
+| Rules evaluator (`apps/worker/signalWorker.ts`) | 🔧 Stub | Logs only. `ci_run_succeeded` signals never get a decision and stay `received`. |
+| Rules page in the web app | 🔧 Placeholder | |
+| Low-urgency digest | ❌ Not started | `urgency: "low"` is currently sent immediately |
+| Escalation of unacknowledged high-urgency alerts | ❌ Not started | Needs Slack interactivity |
+| Other channels (Discord, email, …) | ❌ Not started | The sender registry is ready for them |
+| Automated tests | ❌ None | No test runner in any package |
+
+---
+
+## Known gaps
+
+- **Rules path is a dead end.** Until `signalWorker.ts` produces decisions (and calls the same `queueDeliveries` step), anything routed there is never evaluated.
+- **GitHub OAuth tokens are stored unencrypted** in `auth_identities`, unlike every other secret.
+- **Project update and delete repos take only an id.** Ownership is enforced in the API routes, not in the repo layer.
+- **`notify` opens Redis connections on import**, because `enqueueDelivery` lives there. Code that only needs `getSender` (the API's channel routes) still connects to Redis.
+- **Two workers in `apps/worker` build their Redis connection differently**: the rules stub has its own copy instead of `redisConnection` from `packages/queue`.
+- **The default model is hard-coded** (`google/gemini-3.8-flash` in `resolveModel.ts`).
+- **No `Retry-After` handling** for Slack 429s; exponential backoff covers it approximately.
 
 ---
 
 ## Design decisions
 
-**AI as a plugin, not the core.** The pipeline works without AI. The worker provides a rule-based path that runs when AI is not needed, too costly, or unavailable. Both paths are first-class.
+**Filter first, AI as one evaluator.** The pipeline is built around a decision, not around a model. An AI evaluator and a rules evaluator return the same `EvaluationResult`, and everything downstream ignores which one ran.
 
-**One queue per signal, not both.** The routing decision happens at ingestion. A signal goes to either `ai-engine-processing` OR `signal-processing` — not both. This prevents duplicate processing and keeps token usage predictable.
+**The model decides; code acts.** The AI returns `deliver`, `urgency`, `summary`. It is never given a "send" tool. A prompt-injected PR title can at worst change one yes/no for one alert to the user's own channel; it can't choose recipients, content or frequency. Decisions are stored and auditable, and retries and deduplication live in tested code.
 
-**Evaluators own nothing downstream.** Both evaluators call `packages/notify` — they do not implement delivery themselves. Notify is the single delivery abstraction.
+**Model does not self-label.** `aiOutputSchema` has no `evaluator` field; the calling code stamps `evaluator: "ai"` and the model id.
 
-**Idempotent ingestion.** GitHub can re-deliver webhooks. The `(source, external_id)` unique constraint with `onConflictDoNothing` makes repeated deliveries safe at the DB level.
+**One queue per signal.** Routing happens once, at ingestion. A signal goes to the AI queue *or* the rules queue, never both, which keeps token spend predictable.
 
-**API responds immediately.** The webhook endpoint returns before any evaluation happens. Evaluation is fully async via BullMQ. This keeps GitHub happy (< 10s response SLA) and makes the system resilient to slow AI calls.
+**Routing by repository.** A GitHub App installation covers many repos, and one account can feed several projects. The webhook resolves `(installation, repo) → project` through `source_connections`, and a repo can belong to one project only.
 
-**`EvaluationResult` is the boundary.** Everything before it is source-aware (GitHub-specific normalization, header verification). Everything after it is source-agnostic (notify, status updates, auditing). Adding a new source (Linear, Slack, PagerDuty) means a new ingestion app — zero changes to evaluation or delivery.
+**Idempotent at every step.** Webhooks: unique `(source, delivery id, project)`. Deliveries: unique `(signal, channel)` plus BullMQ `jobId`. AI retries reuse the saved decision. The worker checks `sent` before sending.
 
-**GitHub App over per-repo webhook secrets.** One App installation covers all repos the user selects. The `installation.id` in every webhook payload is the single key that maps an event to its project, eliminating per-repo secret management and enabling fan-in through a single endpoint.
+**A delivery record before the send.** Every send starts as a `pending` row. That row is what makes retries safe, explains failures to the user, and feeds the Deliveries page.
 
-**GitHub OAuth for authentication.** Users already have a GitHub identity and the GitHub App requires it. A separate username/password auth system would add complexity for no benefit in v1.
+**Jobs carry ids, not data.** Queue payloads are `{ signalId }` or `{ deliveryId }`. Secrets never sit in Redis, and workers always read the current state.
 
-**Per-project AI context.** Projects carry a free-text `ai_context` field injected at the top of the agent prompt. This lets users describe their repo's purpose and norms ("this is a payments service — treat any security alert as high urgency") without changing any code.
+**Delivery separate from evaluation.** A Slack outage doesn't fail an AI-evaluated signal, and a delivery retry doesn't re-run the AI.
 
-**Model does not self-label.** The AI receives `aiOutputSchema` (no `evaluator` field). The calling code stamps `evaluator: "ai"` after the call. This prevents the model from being prompted or injected into claiming it is the `"rules"` evaluator.
+**Fixed error text everywhere.** Provider and Slack responses can echo secrets, so only fixed, user-safe messages are stored or returned.
 
-**Solo project scope in v1.** Projects are owned by one user. Team/org-level sharing is deferred. This keeps the auth model simple: every project check is `project.user_id === request.user.id`.
+**Per-project secrets, encrypted and write-only.** Keys and webhooks are encrypted with the project id as AAD, never returned after saving, and decrypted in exactly one repo method each.
+
+**No silent fallback to the server's AI key.** If a project's own key fails, the failure is surfaced instead of spending the server's quota.
+
+**Solo projects in v1.** A project has one owner; every check is `project.userId === user.id`.
 
 ---
 
-## Decision Log
+## Decision log
 
 ### 2026-09-20: Projects feature — multi-tenancy design
-- **Status**: Accepted
-- **Context**: The system needed user ownership, repo scoping, per-project notification config, and per-project AI context. The initial design was a single global webhook with no concept of users or projects.
-- **Decision**: Add `users`, `projects`, and `project_repos` tables. Users authenticate via GitHub OAuth. Repos are connected through a GitHub App installation (one App, one webhook endpoint, `installation.id` as the routing key). Signals gain a `project_id` FK. AI agent receives `project.ai_context` as a prompt prefix. `packages/notify` accepts a per-project `slackChannel`.
-- **Alternatives rejected**: Per-repo webhook secrets — rejected because it requires managing one secret per repo and does not scale; no GitHub App needed. Username/password auth — rejected because users already have GitHub accounts and the App requires OAuth anyway.
-- **Consequences**: `ProcessSignalJobData` gains `projectId`. The dedup constraint changes from `(source, external_id)` to `(source, external_id, project_id)`. `apps/api` gains auth middleware, project CRUD routes, and a new GitHub App webhook route. `handle.ts` must load the project before formatting the prompt.
+- **Status**: Accepted, later revised (see the entries below)
+- **Decision**: Add users and projects; GitHub OAuth sign-in; a GitHub App with one webhook endpoint; signals gain `project_id`; dedup key becomes `(source, external_id, project_id)`; `project.ai_context` is added to the prompt.
+- **Revised by**: login data moved to `auth_identities`; `projects.github_installation_id` and `project_repos` replaced by `source_connections`; `projects.slack_channel` replaced by `notification_channels`.
 
 ### 2026-09-20: Split evaluation schema — model does not self-label
 - **Status**: Accepted
-- **Context**: The original `evaluationResultSchema` included an `evaluator: "ai" | "rules"` field, requiring the AI model to classify itself. This is unnecessary and creates a prompt-injection surface.
-- **Decision**: Split into `aiOutputSchema` (no `evaluator`) and `evaluationResultSchema` (extends with `evaluator`). Calling code stamps `evaluator: "ai"` after receiving model output.
-- **Alternatives rejected**: Single schema with `evaluator` field in model output — rejected because the model should not label itself; the caller always knows which path it took.
-- **Consequences**: `signalAgent.generate()` uses `structuredOutput: { schema: aiOutputSchema }`. The `evaluator` field is never sent to the model.
+- **Decision**: `aiOutputSchema` (what the model returns) and `evaluationResultSchema` (plus `evaluator`, stamped by code).
 
 ### 2026-09-20: Switch AI provider to Google Gemini
+- **Status**: Accepted, extended
+- **Decision**: Gemini via `@ai-sdk/google` is the server default. Extended by per-project model configs, so a project can use Anthropic, OpenAI or another Gemini model with its own key.
+
+### 2026-09-24: Separate login identities from users
 - **Status**: Accepted
-- **Context**: Initial architecture specified Anthropic Claude. Provider was switched during implementation.
-- **Decision**: Use `@ai-sdk/google` with `gemini-2.5-flash`. Environment variable is `GOOGLE_GENERATIVE_AI_API_KEY`.
-- **Alternatives rejected**: Anthropic Claude — was the original choice; switched for cost/speed reasons.
-- **Consequences**: `ANTHROPIC_API_KEY` and `LLM_MODEL` env vars are replaced by `GOOGLE_GENERATIVE_AI_API_KEY`.
+- **Decision**: `auth_identities (provider, provider_account_id)` instead of GitHub columns on `users`, so more sign-in providers need no schema change.
+
+### 2026-10-18: Route webhooks by repository, not installation
+- **Status**: Accepted
+- **Decision**: `source_connections` keyed on `(source_type, installation id, repo id)`. One installation can feed several projects; each repo feeds one.
+- **Consequence**: migration `0005` dropped pre-existing installation-level connections; users re-link repos in the picker.
+
+### 2026-10-17: Per-project AI model and encrypted keys
+- **Status**: Accepted
+- **Decision**: `ai_model_configs` with AES-GCM encrypted keys bound to the project; no fallback to the server key when a project key fails.
+
+### 2026-11-21: Notification channels and delivery records
+- **Status**: Accepted
+- **Decision**: `notification_channels` (encrypted secret, one per type per project) replaces the planned `projects.slack_channel`. Slack uses incoming webhooks, not a bot token. Every send is a `deliveries` row.
+- **Alternatives rejected**: Slack OAuth/bot token (more setup for a single-channel use case); sending without a record (no idempotency, no history).
+
+### 2026-11-24: Separate delivery queue
+- **Status**: Accepted
+- **Decision**: `notification-delivery` queue consumed by `apps/worker`, jobs carry `{ deliveryId }` only. The AI engine queues deliveries before marking a signal processed, and reuses a saved decision on retry.
+- **Alternatives rejected**: sending inside the AI job (a Slack outage would fail the evaluation and retries would re-run the AI); giving the model a send tool (prompt-injection surface).
+
+### 2026-11: Longer AI retry backoff
+- **Status**: Accepted
+- **Decision**: AI jobs retry 5 times from 15 s instead of 3 times from 1 s, after Gemini "high demand" (503) outages outlasted the old retries.
 
 ---
 
-## Future: multi-source
+## Future: multi-source and multi-channel
 
-The architecture is designed to support additional event sources without modifying the core pipeline.
+**A new event source** (e.g. Linear): verify and normalize its webhook into a `Signal`, add a `SignalSource` and `SignalType` values, and create `source_connections` rows with a new `source_type`. Queues, evaluators and delivery are unchanged. `source` and `source_type` are plain text, so no migration is needed.
 
-To add a new source (e.g. Linear):
-
-1. Create `apps/linear-api` with its own signature verification and normalizer
-2. Extend `SignalSource` union: `"github" | "linear"`
-3. Add new `SignalType` values for Linear events
-4. The normalizer maps Linear payload → `Signal`
-5. Everything downstream (queues, evaluators, notify) is unchanged
-
-The `source` column in the DB is plain `text` — no migration needed.
+**A new channel** (e.g. Discord): a sender in `packages/notify/src/senders/`, an entry in `registry.ts`, the value in `ChannelType`, and a settings form. `channel_type` is plain text, so no migration is needed.
