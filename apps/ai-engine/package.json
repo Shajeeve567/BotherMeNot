@@ -13,6 +13,7 @@
     "@bother-me-not/contracts": "workspace:*",
     "@bother-me-not/db": "workspace:*",
     "@bother-me-not/domain": "workspace:*",
+    "@bother-me-not/github": "workspace:*",
     "@bother-me-not/notify": "workspace:*",
     "@bother-me-not/queue": "workspace:*",
     "@mastra/core": "^1.65.0",

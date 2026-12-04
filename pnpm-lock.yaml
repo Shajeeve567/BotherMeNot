@@ -29,6 +29,9 @@ importers:
       '@bother-me-not/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@bother-me-not/github':
+        specifier: workspace:*
+        version: link:../../packages/github
       '@bother-me-not/notify':
         specifier: workspace:*
         version: link:../../packages/notify
@@ -69,6 +72,9 @@ importers:
       '@bother-me-not/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@bother-me-not/github':
+        specifier: workspace:*
+        version: link:../../packages/github
       '@bother-me-not/notify':
         specifier: workspace:*
         version: link:../../packages/notify
@@ -81,9 +87,6 @@ importers:
       '@fastify/jwt':
         specifier: ^8.0.1
         version: 8.0.1
-      '@octokit/auth-app':
-        specifier: ^8.3.1
-        version: 8.3.1
       bullmq:
         specifier: ^5.81.3
         version: 5.81.3(supports-color@7.2.0)
@@ -212,6 +215,19 @@ importers:
 
   packages/domain:
     devDependencies:
+      typescript:
+        specifier: ^5.5.4
+        version: 5.9.3
+
+  packages/github:
+    dependencies:
+      '@octokit/auth-app':
+        specifier: ^8.3.1
+        version: 8.3.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.1.0
+        version: 22.20.1
       typescript:
         specifier: ^5.5.4
         version: 5.9.3
