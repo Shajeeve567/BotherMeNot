@@ -76,6 +76,7 @@ bother-me-not/
     ├── domain/      Plain TS types: Signal, SignalType, SignalStatus, SignalPayload
     ├── queue/       BullMQ queue names, Redis connection, queue instances
     ├── notify/      Channel senders (Slack), alert builder, enqueueDelivery
+    ├── github/      GitHub App credentials and API access, shared by api and ai-engine
     └── config/      Shared tsconfig
 ```
 
@@ -135,13 +136,35 @@ Only the last 4 characters (`*_hint`) ever reach the browser.
 
 ### 1. Sign-in (GitHub OAuth)
 
-`GET /auth/github` → GitHub → `GET /auth/github/callback` → `usersRepo.findOrCreateFromGithub` (user + identity created in one transaction; token refreshed on later logins) → a JWT `{ userId }` set as the httpOnly `session` cookie → redirect to the web app. Every `/api/*` route uses `app.authenticate`, which verifies that cookie.
+`GET /auth/github` → GitHub → `GET /auth/github/callback` → `usersRepo.findOrCreateFromGithub` (user + identity created in one transaction; token refreshed on later logins) → a JWT `{ userId, exp }` set as the httpOnly `session` cookie → redirect to the web app.
+
+Sessions last `config.sessionDays` (7): the token's `exp` and the cookie's `maxAge` are both set from it. Every `/api/*` route uses `app.authenticate`, which verifies the signature and expiry and also requires `userId` and `exp` to be present, so a token without an expiry, or another token signed with the same secret (the install `state`), is refused. On a 401 the web app drops to anonymous and shows the sign-in page.
 
 ### 2. Connecting repositories (GitHub App)
 
 1. `POST /api/projects/:id/connect`. If the app is already installed on the user's GitHub account, return `{ installationId }` and the web app shows its repo picker. Otherwise return an install URL carrying a 10-minute signed `state` `{ projectId, uid }` (`uid`, not `userId`, so it can never be used as a session token).
 2. GitHub redirects to `GET /github-app/setup`. The API verifies the `state`, re-checks the project owner, **confirms with GitHub that the installation belongs to this user** (installation ids are guessable), then redirects to the project's Settings page.
 3. The repo picker: `GET /api/projects/:id/github/repos` lists what the installation can see; `POST` links one repo (`sourceConnectionsRepo.create`, `409` if another project already owns it). The repo name is read from GitHub, never trusted from the client.
+
+#### GitHub App access (`packages/github`)
+
+`createGithubApp({ appId, privateKey })` turns the app's private key into two kinds of credential:
+
+| Credential | Says | Can call |
+|---|---|---|
+| App JWT | "I am this app" | only `/app/*`: which installations exist and who owns them |
+| Installation token (~1 hour, cached) | "this user installed me on these repos" | what that installation granted, nothing else |
+
+`installationGet(installationId, path)` reads anything an installation allows and never throws: it returns `{ ok: true, data }` or `{ ok: false, reason }` (`forbidden`, `not_found`, `unavailable`, `error`). The API and the AI engine each create their own handle; both check the credentials at boot. The AI engine doesn't use it for decisions yet.
+
+The app is registered once, by the developer. Its settings define what every user is asked for at install:
+
+| Setting | Value |
+|---|---|
+| Permissions | `contents`, `checks`, `actions`, `issues`, `pull_requests`, `metadata`, all **read-only** |
+| Events used | `issues`, `issue_comment`, `pull_request`, `check_run` (any others are ignored) |
+
+Adding a permission later applies to new installs at once, but existing installations keep the old set until their owner accepts the update. Until then GitHub answers 403 and doesn't send events that need it.
 
 ### 3. Ingestion: `POST /webhooks/github/app` (synchronous, fast)
 
@@ -297,6 +320,8 @@ API calls live in `src/lib/*` (`api.ts` client, `projects.ts`, `aiConfig.ts`, `a
 
 | Concern | Measure |
 |---|---|
+| Stolen or old sessions | Session tokens expire after 7 days; tokens without an expiry are refused |
+| GitHub over-reach | The app holds read-only permissions only, and an installation token can't reach repos the user didn't grant |
 | Forged webhooks | HMAC-SHA256 over the raw body with `GITHUB_APP_WEBHOOK_SECRET` |
 | Spoofed installation | `/github-app/setup` asks GitHub whether the installation belongs to the user |
 | Cross-project access | Every route goes through `requireOwnedProject`; secret reads also require the project id |
@@ -313,11 +338,11 @@ API calls live in `src/lib/*` (`api.ts` client, `projects.ts`, `aiConfig.ts`, `a
 | Variable | Used by | Purpose |
 |---|---|---|
 | `DATABASE_URL` | db | Postgres connection |
-| `REDIS_HOST`, `REDIS_PORT` | queue, worker | BullMQ (defaults `localhost:6379`) |
+| `REDIS_HOST`, `REDIS_PORT` | queue | BullMQ (defaults `localhost:6379`) |
 | `ENCRYPTION_KEY` | db | 64 hex chars; checked at boot by `assertEncryptionKey()` in api, ai-engine and worker |
 | `JWT_SECRET` | api | Signs the session cookie and the GitHub install `state` |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_OAUTH_REDIRECT_URI` | api | Sign-in (redirect defaults to `API_BASE_URL/auth/github/callback`) |
-| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY` (base64 PEM), `GITHUB_APP_WEBHOOK_SECRET` | api | GitHub App; the private key is parsed at boot |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY` (base64 PEM), `GITHUB_APP_WEBHOOK_SECRET` | api (id and key also ai-engine) | GitHub App; the private key is parsed at boot |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | ai-engine | Default model's key, used only by projects without their own config |
 | `API_BASE_URL`, `WEB_BASE_URL`, `PORT` | api | Defaults `http://localhost:3000`, `http://localhost:5173`, `3000` |
 | `NODE_ENV` | api | `production` makes the session cookie `secure` |
@@ -364,7 +389,8 @@ GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/githu
 - **GitHub OAuth tokens are stored unencrypted** in `auth_identities`, unlike every other secret.
 - **Project update and delete repos take only an id.** Ownership is enforced in the API routes, not in the repo layer.
 - **`notify` opens Redis connections on import**, because `enqueueDelivery` lives there. Code that only needs `getSender` (the API's channel routes) still connects to Redis.
-- **Two workers in `apps/worker` build their Redis connection differently**: the rules stub has its own copy instead of `redisConnection` from `packages/queue`.
+- **Logout doesn't revoke a token.** It deletes the cookie in that browser; a copied token works until its `exp`.
+- **Organization installs can't be linked.** `userOwnsInstallation` only accepts installations on the user's personal account.
 - **The default model is hard-coded** (`google/gemini-3.8-flash` in `resolveModel.ts`).
 - **No `Retry-After` handling** for Slack 429s; exponential backoff covers it approximately.
 
@@ -441,6 +467,14 @@ GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/githu
 ### 2026-11: Longer AI retry backoff
 - **Status**: Accepted
 - **Decision**: AI jobs retry 5 times from 15 s instead of 3 times from 1 s, after Gemini "high demand" (503) outages outlasted the old retries.
+
+### 2026-12-04: Shared GitHub App access
+- **Status**: Accepted
+- **Decision**: Token handling moved from `apps/api` to `packages/github`, so the AI engine can read GitHub too. App permissions set to read-only `contents`, `checks` and `actions` on top of issues and pull requests; `workflows: write` removed; `check_run` subscribed (CI events were handled in code but never sent).
+
+### 2026-12-04: Sessions expire
+- **Status**: Accepted
+- **Decision**: 7-day sessions, enforced by the token's `exp`. Tokens issued before this are refused, so everyone signs in once more.
 
 ---
 

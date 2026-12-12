@@ -1,18 +1,15 @@
-import { Worker, Job } from "bullmq";
+import { Worker, type Job } from "bullmq";
 import type { ProcessSignalJobData } from "@bother-me-not/contracts";
+import { QUEUES, redisConnection } from "@bother-me-not/queue";
 
-const connection = {
-  host: process.env.REDIS_HOST ?? "localhost",
-  port: Number(process.env.REDIS_PORT ?? 6379),
-};
 // worker for fall-back system
 export function startWorker(): Worker<ProcessSignalJobData> {
   const worker = new Worker<ProcessSignalJobData>(
-    "signal-processing",
+    QUEUES.FALLBACK,
     async (job: Job<ProcessSignalJobData>) => {
       console.log(`Processing job ${job.id} for ${job.data.signalId}...`);
     },
-    { connection }
+    { connection: redisConnection }
   );
 
   worker.on("completed", (job) => {

@@ -1,9 +1,5 @@
 
-import { NewSignal } from "@bother-me-not/domain";
-import { string } from "zod/v4";
-
-
-import type { SignalType } from "@bother-me-not/domain";
+import type { NewSignal, SignalType } from "@bother-me-not/domain";
 
 function resolveSignalType(
   githubEvent: string,
