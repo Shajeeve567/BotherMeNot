@@ -64,18 +64,36 @@ export const authIdentities = pgTable(
 export type AuthIdentityRow = typeof authIdentities.$inferSelect;
 export type NewAuthIdentityRow = typeof authIdentities.$inferInsert;
 
+
 export const projects = pgTable("projects", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
-  aiContext: text("ai_context"), // free text injected into the agent prompt — not tied to any provider
+  aiContext: text("ai_context"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
+
+export const projectContext = pgTable(
+  "projectContext",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .unique()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    context: text("context").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  }
+);
+
+export type ProjectContextRow = typeof projectContext.$inferSelect;
+export type NewProjectContextRow = typeof projectContext.$inferInsert;
 
 // Where a project's alerts are sent. One channel per type per project for now.
 export const notificationChannels = pgTable(
@@ -182,3 +200,4 @@ export const deliveries = pgTable(
 
 export type DeliveryRow = typeof deliveries.$inferSelect;
 export type NewDeliveryRow = typeof deliveries.$inferInsert;
+

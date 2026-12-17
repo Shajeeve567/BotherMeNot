@@ -7,6 +7,7 @@ import type {
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { aiConfigApi, type AiConfig } from "./aiConfig";
 import { alertsApi } from "./alerts";
+import { projectContextApi, type ProjectContext } from "./context";
 import { channelsApi, deliveriesApi, type NotificationChannel } from "./notifications";
 import { projectsApi, type Project, type RepoConnection } from "./projects";
 
@@ -21,6 +22,7 @@ export const keys = {
   connections: (id: string) => ["projects", id, "connections"] as const,
   githubRepos: (id: string, installationId: string) => ["projects", id, "github-repos", installationId] as const,
   alerts: (id: string, view: SignalView) => ["projects", id, "alerts", view] as const,
+  context: (id: string) => ["projects", id, "context"] as const,
   channels: (id: string) => ["projects", id, "channels"] as const,
   deliveries: (id: string) => ["projects", id, "deliveries"] as const,
 };
@@ -154,6 +156,23 @@ export function useAlerts(projectId: string | null, view: SignalView) {
     enabled: projectId !== null,
     // New events arrive on their own; check again when the user comes back to the tab.
     staleTime: 15_000,
+  });
+}
+
+export function useProjectContext(projectId: string) {
+  return useQuery({
+    queryKey: keys.context(projectId),
+    queryFn: ({ signal }) => projectContextApi.get(projectId, signal),
+    staleTime: 30_000,
+  });
+}
+
+export function useClearProjectContext(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => projectContextApi.clear(projectId),
+    onSuccess: () =>
+      qc.setQueryData<ProjectContext>(keys.context(projectId), { context: null, updatedAt: null }),
   });
 }
 

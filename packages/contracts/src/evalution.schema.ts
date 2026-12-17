@@ -18,3 +18,9 @@ export const evaluationResultSchema = aiOutputSchema.extend({
 export type AIOutput = z.infer<typeof aiOutputSchema>;
 export type EvaluationResult = z.infer<typeof evaluationResultSchema>;
 
+export const projectContextOutputSchema = z.object({
+    context: z.string().trim().min(1).max(2000),
+});
+
+export type ProjectContextOutput = z.infer<typeof projectContextOutputSchema>;
+

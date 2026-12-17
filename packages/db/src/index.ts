@@ -5,6 +5,11 @@ export { users, type UserRow, type NewUserRow } from "./schema.js";
 export { authIdentities, type AuthIdentityRow, type NewAuthIdentityRow } from "./schema.js";
 export { projects, type ProjectRow, type NewProjectRow } from "./schema.js";
 export {
+  projectContext,
+  type ProjectContextRow,
+  type NewProjectContextRow,
+} from "./schema.js";
+export {
   notificationChannels,
   type NotificationChannelRow,
   type NewNotificationChannelRow,
@@ -23,6 +28,7 @@ export {
   type DeliveryListRow,
 } from "./repos/deliveries.js";
 export { projectsRepo, type CreateProjectInput, type UpdateProjectInput } from "./repos/projects.js";
+export { projectContextRepo } from "./repos/projectContext.js";
 export { authIdentitiesRepo } from "./repos/authIdentities.js";
 export { usersRepo, type GithubProfile } from "./repos/users.js";
 export { sourceConnectionsRepo } from "./repos/sourceConnections.js";

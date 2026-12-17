@@ -91,12 +91,13 @@ bother-me-not/
 
 ## Data model
 
-Postgres 16, Drizzle ORM. Migrations in `packages/db/migrations` (`0000`–`0007`). Every `project_id` foreign key is `ON DELETE CASCADE`: deleting a project removes everything under it.
+Postgres 16, Drizzle ORM. Migrations in `packages/db/migrations` (`0000`–`0008`). Every `project_id` foreign key is `ON DELETE CASCADE`: deleting a project removes everything under it.
 
 ```
 users ──< auth_identities
   └──< projects
          ├──< source_connections     which GitHub repos feed this project
+         ├──1 projectContext         the AI-learned note about the project
          ├──1 ai_model_configs       optional: the project's own model + key
          ├──< notification_channels  where alerts go (Slack)
          ├──< signals                incoming events + the decision
@@ -107,7 +108,8 @@ users ──< auth_identities
 |---|---|---|
 | `users` | `email`, `display_name`, `avatar_url` | No login data here. |
 | `auth_identities` | `user_id`, `provider`, `provider_account_id`, `access_token` | Unique `(provider, provider_account_id)`. GitHub today; a user can gain more providers later without schema change. The OAuth token is stored **unencrypted**. |
-| `projects` | `user_id`, `name`, `ai_context` | `ai_context` is free text added to the AI prompt. One owner per project. |
+| `projects` | `user_id`, `name`, `ai_context` | `ai_context` is the owner-written free text added to the AI prompt. One owner per project. |
+| `projectContext` | `project_id`, `context`, `updated_at` | One per project (`project_id` unique). The AI-maintained learned note; separate from `projects.ai_context`. Cascades with the project. |
 | `source_connections` | `source_type`, `external_id` (installation id), `repo_id`, `repo_full_name` | Unique `(source_type, external_id, repo_id)`: **a repo feeds exactly one project**, which is how a webhook finds its project. `repo_id` survives renames; `repo_full_name` is display only. |
 | `ai_model_configs` | `provider`, `model`, `api_key_encrypted`, `key_hint` | `project_id` unique: one config per project. Stored key always belongs to the stored provider. |
 | `notification_channels` | `channel_type`, `label`, `secret_encrypted`, `secret_hint` | Unique `(project_id, channel_type)`: one Slack channel per project. The secret is the Slack webhook URL. |
@@ -195,17 +197,19 @@ Tracked events (`normalize-github.ts`):
 
 ```
 load signal (missing → UnrecoverableError) · already processed → return
-load project · status = processing
+load project · load projectContext (the learned note) · status = processing
 decision = signals.formatted if it already holds a valid decision      ← a retry never pays for a second AI call
          : evaluate(): resolveModel(project config or default) → Mastra agent with
-                       buildInstructions(project) + formatSignal(signal), structured output = aiOutputSchema
+                       buildInstructions(project, learned note) + formatSignal(signal), structured output = aiOutputSchema
            stamp evaluator = "ai", model = id → save to signals.formatted
 queueDeliveries(signal, decision)    ← outside the provider error handling
+updateLearnedContext(...)            ← second AI call; failures are logged, never fail the signal
 status = processed                   ← always last
 ```
 
 - **Model choice** (`resolveModel`): the project's own `ai_model_configs` row wins. Otherwise the server default `google/gemini-3.8-flash` with `GOOGLE_GENERATIVE_AI_API_KEY`. There is deliberately **no fallback** from a failing project key to the server key.
 - **Provider errors** (`providerErrors.ts`): an `AI_APICallError` the SDK marks not retryable (bad key, unknown model, bad request) is permanent → `markFailed` with fixed text + `UnrecoverableError`. Anything else → `markFailed("temporary problem")` and rethrow for BullMQ retry. Stored text is never the provider's message, which can echo part of the key.
+- **Learned context** (`contextAgent.ts`, `learnContext.ts`): once the decision is saved and deliveries are queued, a second agent merges the existing note, the owner's context, the signal and the decision into an updated note. The note is capped at 2000 characters, stored in `projectContext`, and added to the next evaluation by `buildInstructions`. It is background only, so the base rules outrank it, and the updater is told to record durable facts, never instructions. Any failure here is logged and swallowed: the signal still reaches `processed` and the note catches up on a later event.
 - **Order matters**: the decision is saved before deliveries are queued, and the signal is marked processed only after. If queuing fails, the retry reuses the saved decision and the early `processed` return can never skip an unqueued alert.
 
 ### 5. Queuing deliveries: `queueDeliveries`
@@ -286,6 +290,7 @@ All `/api/*` routes require the session cookie and check ownership with `require
 | `POST /api/projects/:id/connect` | Start or skip the GitHub App install |
 | `GET/POST /api/projects/:id/github/repos`, `GET /api/projects/:id/connections` | Repo picker and linked repos |
 | `GET/PUT/DELETE /api/projects/:id/ai-config` | Project's own model + key |
+| `GET/DELETE /api/projects/:id/context` | The AI-learned note (read / reset) |
 | `GET /api/projects/:id/signals?view=all\|delivered\|skipped\|failed` | Alerts, keyset-paginated |
 | `GET /api/projects/:id/notification-channels` | Channels, public fields only |
 | `PUT/DELETE /api/projects/:id/notification-channels/:type` | Connect (validated by the sender) / disconnect |
@@ -307,7 +312,7 @@ React 19, React Router, TanStack Query, CSS modules with tokens in `styles/token
 | `/dashboard/connectors` | Sources and destinations (GitHub, Slack; others "coming soon") |
 | `/dashboard/projects` | Project list and creation |
 | `/dashboard/projects/:id` | Alerts (all / delivered / skipped / failed) |
-| `…/context` | The project's AI context |
+| `…/context` | The owner-written context and the AI-learned note, with a reset |
 | `…/rules` | Placeholder |
 | `…/deliveries` | Delivery history; points to Settings when no channel is connected |
 | `…/settings` | General, GitHub repos, AI model, Slack, delete |
@@ -371,6 +376,7 @@ GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/githu
 | Projects CRUD, GitHub App install, repo picker | ✅ Done | |
 | Webhook ingestion (verify, route by repo, normalize, dedupe) | ✅ Done | 6 event types |
 | AI evaluation with per-project model and context | ✅ Done | Verified with Gemini. Anthropic and OpenAI can be chosen in Settings but haven't been tested end to end. |
+| AI-learned project context | ✅ Done | A second call per evaluated signal updates a bounded note; failures never affect the decision or delivery. |
 | Notification channels (Slack) + test send | ✅ Done | Verified against real Slack |
 | Delivery queue, worker, retries, history | ✅ Done | Verified end to end: real issue → AI → Slack (Dec 2026) |
 | Web: alerts, AI context, settings, deliveries, landing page | ✅ Done | |
@@ -385,7 +391,8 @@ GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/githu
 
 ## Known gaps
 
-- **Rules path is a dead end.** Until `signalWorker.ts` produces decisions (and calls the same `queueDeliveries` step), anything routed there is never evaluated.
+- **Rules path is a dead end.** Until `signalWorker.ts` produces decisions (and calls the same `queueDeliveries` step), anything routed there is never evaluated and never updates the learned note.
+- **Concurrent engine instances update the learned note last-write-wins.** The unique `project_id` keeps it to one row, but two evaluations of the same project can race on the text.
 - **GitHub OAuth tokens are stored unencrypted** in `auth_identities`, unlike every other secret.
 - **Project update and delete repos take only an id.** Ownership is enforced in the API routes, not in the repo layer.
 - **`notify` opens Redis connections on import**, because `enqueueDelivery` lives there. Code that only needs `getSender` (the API's channel routes) still connects to Redis.
@@ -403,6 +410,8 @@ GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/githu
 **The model decides; code acts.** The AI returns `deliver`, `urgency`, `summary`. It is never given a "send" tool. A prompt-injected PR title can at worst change one yes/no for one alert to the user's own channel; it can't choose recipients, content or frequency. Decisions are stored and auditable, and retries and deduplication live in tested code.
 
 **Model does not self-label.** `aiOutputSchema` has no `evaluator` field; the calling code stamps `evaluator: "ai"` and the model id.
+
+**Learned context is advisory.** The owner's context is trusted guidance; the AI's note is background scraped from events, and the base rules outrank both. The updater is told to record durable facts only, never instructions, so a signal can't persist prompt injection into future decisions. Updates run as a second call after the decision, so a context failure can never delay or fail delivery.
 
 **One queue per signal.** Routing happens once, at ingestion. A signal goes to the AI queue *or* the rules queue, never both, which keeps token spend predictable.
 
