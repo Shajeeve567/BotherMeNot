@@ -1,10 +1,11 @@
 /* Shared by the in-project AI context and Deliveries pages. */
 .quote {
   margin: 0;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: #ebe8dc;
-  font-size: 15px;
+  padding: 16px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--paper-rule);
+  background: var(--paper-inset);
+  font-size: 14px;
   line-height: 1.6;
   color: var(--ink);
   white-space: pre-wrap;
@@ -14,16 +15,20 @@
 .muted {
   margin: 0;
   font-size: 14px;
-  font-style: italic;
+  line-height: 1.55;
   color: var(--paper-muted);
 }
 
 .link {
   font-size: 14px;
   font-weight: 500;
-  color: var(--ink);
+  color: var(--green-800);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.link:hover {
+  color: var(--ink);
 }
 
 .rows {
@@ -31,23 +36,26 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
+  gap: 4px 16px;
   align-items: center;
-  padding: 14px 18px;
-  border-radius: 16px;
+  padding: 16px 20px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--paper-rule-soft);
   background: var(--paper);
   color: var(--ink);
+  box-shadow: var(--shadow-paper);
+  --focus-ring: var(--ink);
 }
 
 .rowTitle {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -56,6 +64,7 @@
   grid-column: 1;
   font-family: var(--font-mono);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--paper-muted);
   overflow-wrap: anywhere;
 }
@@ -63,31 +72,32 @@
 .badge {
   grid-column: 2;
   grid-row: 1 / span 2;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: #ebe8dc;
+  padding: 3px 8px;
+  border-radius: var(--radius-badge);
+  background: var(--paper-inset);
   font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
   color: var(--paper-text);
 }
 
 .empty {
-  padding: 28px;
-  border-radius: 20px;
-  border: 1.5px dashed rgba(27, 27, 27, 0.3);
-  font-family: var(--font-serif);
-  font-size: 19px;
-  line-height: 1.4;
+  margin: 0;
+  padding: 36px 24px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--paper-rule-soft);
+  background: var(--paper);
+  font-size: 15px;
+  line-height: 1.55;
   text-align: center;
-  color: #23331f;
+  color: var(--paper-text);
 }
 
 /* Deliveries */
 .badgeSent {
   background: var(--success-tint);
-  color: var(--green-800);
+  color: var(--green-900);
 }
 
 .badgeFailed {
@@ -98,7 +108,7 @@
 .rowLink {
   color: inherit;
   text-decoration: underline;
-  text-decoration-color: var(--paper-rule);
+  text-decoration-color: var(--paper-rule-strong);
   text-underline-offset: 3px;
 }
 
@@ -108,6 +118,11 @@
 
 .rowError {
   grid-column: 1 / -1;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid rgba(163, 52, 31, 0.22);
+  background: var(--danger-tint);
   font-size: 13px;
   line-height: 1.5;
   color: var(--danger-text);

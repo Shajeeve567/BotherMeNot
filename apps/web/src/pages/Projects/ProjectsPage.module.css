@@ -2,7 +2,7 @@
 
 .createForm {
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 
 .createRow {
@@ -12,10 +12,9 @@
   gap: 12px;
 }
 
-/* Line the button up with the input, below the label row. */
+/* Align with the 40px control below its 28px label row. */
 .createButton {
-  margin-top: 25px;
-  height: 46px;
+  margin-top: 28px;
 }
 
 @media (max-width: 520px) {
@@ -32,7 +31,6 @@
 
 .list {
   display: grid;
-  min-height: 120px;
 }
 
 .grid {
@@ -40,7 +38,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 16px;
 }
 
@@ -48,28 +46,31 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 22px 22px 18px;
-  border-radius: 20px;
+  gap: 8px;
+  padding: 20px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--paper-rule-soft);
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 0 14px 30px -20px rgba(13, 53, 17, 0.5);
-  transition: transform 140ms ease, box-shadow 140ms ease;
+  box-shadow: var(--shadow-paper);
+  transition:
+    box-shadow var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease),
+    background-color var(--duration-fast) var(--ease);
+  --focus-ring: var(--ink);
 }
 
 .card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 20px 36px -20px rgba(13, 53, 17, 0.6);
-}
-
-.card:focus-visible {
-  outline-color: var(--ink);
+  background: var(--paper-raised);
+  border-color: var(--paper-rule-strong);
+  box-shadow: var(--shadow-paper-hover);
 }
 
 .cardName {
-  font-family: var(--font-serif);
-  font-size: 24px;
-  line-height: 1.15;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
@@ -80,12 +81,11 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--paper-text);
 }
 
 .muted {
-  font-style: italic;
   color: var(--paper-muted);
 }
 
@@ -93,11 +93,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-top: 10px;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 12px;
   border-top: 1px solid var(--paper-rule);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--paper-muted);
+  transition: color var(--duration-fast) var(--ease);
 }
 
 .card:hover .cardMeta {
@@ -105,14 +109,14 @@
 }
 
 .empty {
-  padding: 28px;
-  border-radius: 20px;
-  border: 1.5px dashed rgba(27, 27, 27, 0.3);
-  font-family: var(--font-serif);
-  font-size: 19px;
-  line-height: 1.4;
+  padding: 36px 24px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--paper-rule-soft);
+  background: var(--paper);
+  font-size: 15px;
+  line-height: 1.55;
   text-align: center;
-  color: #23331f;
+  color: var(--paper-text);
 }
 
 .retry {

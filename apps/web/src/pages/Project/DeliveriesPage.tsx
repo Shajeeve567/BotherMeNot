@@ -30,7 +30,7 @@ export function DeliveriesPage() {
 
       {channels.data && channels.data.length === 0 && (
         <Panel
-          eyebrow="NO DESTINATION"
+          eyebrow="No destination"
           title="Slack isn't connected"
           description="The AI still decides which alerts matter, but they aren't sent anywhere until you connect a channel."
         >
@@ -56,7 +56,7 @@ export function DeliveriesPage() {
           {deliveries.hasNextPage && (
             <div>
               <Button
-                variant="secondary"
+                variant="inverse"
                 onClick={() => void deliveries.fetchNextPage()}
                 pending={deliveries.isFetchingNextPage}
                 pendingLabel="Loading…"

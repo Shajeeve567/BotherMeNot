@@ -1,102 +1,125 @@
-.panel {
-  margin-top: 40px;
-  display: flex;
-  flex-wrap: wrap;
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: clamp(32px, 5vw, 64px);
   align-items: center;
-  justify-content: center;
-  gap: 20px;
-  padding: clamp(28px, 4vw, 48px);
-  border-radius: 44px;
-  background: var(--ink);
 }
 
-.pill {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 160px;
-  padding: 22px 36px;
-  border-radius: 999px;
-  background: var(--green-700);
-  text-align: center;
+.left {
+  display: grid;
+  gap: 36px;
 }
 
-.name {
-  font-size: 24px;
+.guarantees {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--green-hairline-strong);
+  background: rgba(16, 76, 22, 0.36);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+}
+
+.guarantee {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 18px 20px;
+}
+
+.guarantee + .guarantee {
+  border-top: 1px solid var(--green-hairline);
+}
+
+.gIcon {
+  margin-top: 2px;
+  color: var(--signal);
+}
+
+.gTitle {
+  font-size: 15px;
   font-weight: 500;
+  line-height: 1.4;
+  color: var(--white);
 }
 
-.caption {
+.gBody {
+  margin-top: 4px;
   font-size: 14px;
+  line-height: 1.55;
   color: var(--mint-200);
 }
 
-.center {
-  gap: 4px;
-  padding: 22px 40px;
-  background: var(--white);
+/* ── Archival paper contract card ── */
+
+.contractCard {
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--paper-rule-soft);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-raised);
+  overflow: hidden;
 }
 
-.center .caption {
-  color: var(--green-700);
-}
-
-.brand {
+.contractHead {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding-top: 4px;
-  font-family: var(--font-display);
-  font-size: 28px;
-  line-height: 1;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--paper-rule);
+  background: var(--paper-raised);
+}
+
+.contractTitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.contractTag {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--paper-muted);
+}
+
+.code {
+  margin: 0;
+  padding: 20px 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
   color: var(--green-900);
+  background: var(--paper);
 }
 
-.brand > svg {
-  margin-top: -4px;
+.contractFoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--paper-rule);
+  background: var(--paper-inset);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--paper-text);
 }
 
-.arrow {
-  font-size: 28px;
-  color: var(--grey-600);
+.footDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--green-800);
 }
 
-/* The three pills need ~840px in a row; below that, stack and point the flow downwards. */
-@media (max-width: 1100px) {
-  .panel {
-    flex-direction: column;
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
   }
-
-  .arrow {
-    rotate: 90deg;
-  }
-}
-
-@media (max-width: 480px) {
-  .panel {
-    border-radius: 32px;
-  }
-
-  .center {
-    padding: 22px 24px;
-  }
-
-  .brand {
-    font-size: 24px;
-    white-space: nowrap;
-  }
-}
-
-/* The whole section sits in its own darker green card. */
-.section {
-  padding: clamp(24px, 4vw, 48px);
-  border: 1px solid rgba(166, 199, 169, 0.2);
-  border-radius: clamp(24px, 3vw, 40px);
-  background: #2c5432;
-}
-
-.eyebrow {
-  padding-bottom: 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
 }

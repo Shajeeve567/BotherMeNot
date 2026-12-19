@@ -37,7 +37,7 @@ export function GeneralSection({ project }: { project: Project }) {
 
   return (
     <Panel
-      eyebrow="GENERAL"
+      eyebrow="General"
       title="Name and AI context"
       description="The AI context is added to every evaluation for this project. Tell it what you work on and what counts as urgent."
     >
@@ -68,6 +68,7 @@ export function GeneralSection({ project }: { project: Project }) {
               value={aiContext}
               onChange={(e) => setAiContext(e.target.value)}
               placeholder="e.g. I own the billing service. Failed CI on main and review requests from my team are urgent; dependabot and docs changes are not."
+              maxLength={AI_CONTEXT_MAX}
             />
           )}
         </Field>

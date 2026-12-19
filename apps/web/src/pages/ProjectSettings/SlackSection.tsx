@@ -23,7 +23,7 @@ export function SlackSection({ projectId }: { projectId: string }) {
   const saved = query.data?.find((c) => c.channelType === TYPE) ?? null;
 
   return (
-    <Panel eyebrow="NOTIFICATIONS" title="Slack" description={DESCRIPTION}>
+    <Panel eyebrow="Notifications" title="Slack" description={DESCRIPTION}>
       {query.isPending ? (
         <Skeleton label="Slack connection loading" />
       ) : query.isError ? (
@@ -75,7 +75,7 @@ function SlackForm({ projectId, saved }: { projectId: string; saved: Notificatio
       <div className={styles.status}>
         {saved ? (
           <>
-            <Hash size={18} strokeWidth={2.4} aria-hidden="true" />
+            <Hash size={18} strokeWidth={1.75} aria-hidden="true" />
             <span>
               <strong>Connected</strong>
               {saved.label && <> · {saved.label}</>} · webhook{" "}

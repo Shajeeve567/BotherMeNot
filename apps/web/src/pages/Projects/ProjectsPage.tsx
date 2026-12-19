@@ -18,9 +18,12 @@ export function ProjectsPage() {
 
   return (
     <div className={page.page}>
-      <PageHeader title="Projects" subtitle="Each project filters GitHub events for its own repositories." />
+      <PageHeader
+        title="Projects"
+        subtitle="Each project filters GitHub events for its own repositories."
+      />
 
-      <Panel eyebrow="NEW PROJECT" title="Start a project">
+      <Panel title="New project" description="Create a workspace, then connect repositories and Slack in Settings.">
         <CreateProjectForm />
       </Panel>
 
@@ -35,7 +38,9 @@ export function ProjectsPage() {
             </Button>
           </Notice>
         ) : projects.data.length === 0 ? (
-          <p className={styles.empty}>No projects yet. Create your first one above, then connect a GitHub repository to it.</p>
+          <p className={styles.empty}>
+            No projects yet. Create your first one above, then connect a GitHub repository to it.
+          </p>
         ) : (
           <ul className={styles.grid}>
             {projects.data.map((p) => (
@@ -55,11 +60,11 @@ function ProjectCard({ project }: { project: Project }) {
     <Link to={`/dashboard/projects/${project.id}`} className={styles.card}>
       <span className={styles.cardName}>{project.name}</span>
       <span className={project.aiContext ? styles.cardContext : `${styles.cardContext} ${styles.muted}`}>
-        {project.aiContext || "No AI context yet"}
+        {project.aiContext || "No AI context set yet"}
       </span>
       <span className={styles.cardMeta}>
-        Created {formatDate(project.createdAt)}
-        <ArrowRight size={16} strokeWidth={2.4} aria-hidden="true" />
+        <span>Created {formatDate(project.createdAt)}</span>
+        <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
       </span>
     </Link>
   );

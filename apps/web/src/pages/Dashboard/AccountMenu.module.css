@@ -1,74 +1,124 @@
 .root {
-  position: absolute;
-  z-index: 3;
-  left: 24px;
-  top: 26px;
+  position: relative;
+  z-index: 30;
+  flex: none;
 }
 
-/* Glass circle */
 .trigger {
-  width: 68px;
-  height: 68px;
+  width: 36px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 34px;
-  background: rgba(255, 255, 255, 0.02);
-  box-shadow:
-    inset 0 0 0 0.8px rgba(255, 255, 255, 0.133),
-    0 8px 20px 0 rgba(16, 63, 22, 0.25);
-  backdrop-filter: blur(14px);
-  transition: background-color 120ms ease;
+  border-radius: var(--radius-control);
+  background: var(--ink-surface);
+  border: 1px solid var(--ink-hairline);
+  transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease);
+  --focus-ring: var(--signal);
 }
 
 .trigger:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--ink-raised);
+  border-color: var(--ink-hairline-strong);
+}
+
+.triggerSidebar {
+  width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 8px;
+  text-align: left;
 }
 
 .avatar {
-  width: 47px;
-  height: 47px;
+  flex: none;
+  width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: var(--radius-badge);
   background: var(--avatar-bg);
   color: var(--avatar-fg);
   font-family: var(--font-mono);
   font-weight: 500;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 11px;
+  line-height: 1;
 }
 
-/* Not in the handoff; kept in the sidebar's ink language. */
+.triggerText {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.triggerName {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--white);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.triggerEmail {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--grey-500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  color: var(--grey-500);
+}
+
 .menu {
   position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 224px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--ink-hairline-strong);
+  background: var(--ink-surface);
+  box-shadow: var(--shadow-raised);
+  --focus-ring: var(--signal);
+}
+
+.menuUp {
+  top: auto;
+  bottom: calc(100% + 8px);
   left: 0;
-  top: calc(100% + 10px);
-  min-width: 220px;
-  padding: 8px;
-  border-radius: 18px;
-  background: var(--ink);
-  box-shadow: 0 18px 35px 0 rgba(13, 53, 17, 0.25);
+  right: 0;
+  min-width: 0;
 }
 
 .identity {
   display: grid;
   gap: 2px;
-  padding: 10px 12px 12px;
-  border-bottom: 1px solid var(--ink-rule);
-  margin-bottom: 6px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--ink-hairline);
+  margin-bottom: 4px;
 }
 
 .name {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--white);
 }
 
 .email {
   font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--grey-500);
+  font-size: 12px;
+  color: var(--grey-400);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -78,16 +128,17 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 40px;
-  padding: 0 12px;
-  border-radius: 12px;
-  font-size: 14px;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
   font-weight: 500;
-  color: var(--grey-500);
+  color: var(--grey-400);
+  transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
 }
 
 .item:hover {
-  background: var(--ink-hover);
+  background: var(--ink-raised);
   color: var(--white);
 }

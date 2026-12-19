@@ -14,7 +14,7 @@ export function DeleteSection({ project }: { project: Project }) {
   return (
     <Panel
       tone="danger"
-      eyebrow="DANGER ZONE"
+      eyebrow="Danger zone"
       title="Delete project"
       description={`Deletes "${project.name}" along with its AI context and model settings. This can't be undone.`}
     >

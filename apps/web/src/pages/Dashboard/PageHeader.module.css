@@ -1,40 +1,54 @@
 .header {
   display: grid;
-  justify-items: start;
-  gap: 10px;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--green-hairline);
 }
 
 .back {
+  width: fit-content;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 32px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.3px;
-  color: var(--ink);
-  opacity: 0.75;
-  border-radius: 8px;
+  height: 28px;
+  padding: 0 8px 0 0;
+  border-radius: var(--radius-badge);
+  font-size: 13px;
+  color: var(--mint-200);
+  transition: color var(--duration-fast) var(--ease);
 }
 
 .back:hover {
-  opacity: 1;
+  color: var(--white);
+}
+
+.heading {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mint-300);
 }
 
 .title {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: clamp(36px, 4.4vw, 56px);
-  line-height: 1;
-  padding-top: 0.08em;
-  color: var(--ink);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--white);
   overflow-wrap: anywhere;
 }
 
 .subtitle {
-  max-width: 560px;
-  font-family: var(--font-serif);
-  font-size: clamp(18px, 1.8vw, 22px);
-  line-height: 1.3;
-  color: #23331f;
+  max-width: 65ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--mint-200);
+  text-wrap: pretty;
 }

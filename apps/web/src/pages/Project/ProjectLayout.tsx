@@ -20,9 +20,8 @@ interface ProjectContext {
 export const useCurrentProject = () => useOutletContext<ProjectContext>().project;
 
 /**
- * Everything about one project lives under this layout: its header and the page picked in
- * the sidebar (alerts, AI context, rules, deliveries, settings). Nothing here is shared
- * across projects, so projects stay separate.
+ * Everything about one project lives under this layout: its header and the active page
+ * picked in the sidebar (alerts, AI context, rules, deliveries, settings).
  */
 export function ProjectLayout() {
   const { projectId = "" } = useParams();
@@ -37,7 +36,11 @@ export function ProjectLayout() {
         <PageHeader title={missing ? "Project not found" : "Couldn't load project"} back={BACK} />
         <Panel
           title={missing ? "Nothing here" : "Something went wrong"}
-          description={missing ? "This project doesn't exist, was deleted, or belongs to someone else." : describeError(project.error)}
+          description={
+            missing
+              ? "This project doesn't exist, was deleted, or belongs to someone else."
+              : describeError(project.error)
+          }
         >
           {missing ? (
             <PillLink variant="ink" to="/dashboard/projects">
@@ -59,7 +62,12 @@ export function ProjectLayout() {
 
   return (
     <div className={page.page}>
-      <PageHeader title={p.name} subtitle={`Created ${formatDate(p.createdAt)}`} back={BACK} />
+      <PageHeader
+        eyebrow="Project workspace"
+        title={p.name}
+        subtitle={`Created ${formatDate(p.createdAt)}`}
+        back={BACK}
+      />
 
       <Outlet context={{ project: p } satisfies ProjectContext} />
     </div>

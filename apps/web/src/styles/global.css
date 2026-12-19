@@ -10,15 +10,18 @@ html {
 
 body {
   margin: 0;
-  background: var(--ink);
+  background: var(--green-800);
   color: var(--white);
   font-family: var(--font-sans);
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 h1,
 h2,
 h3,
+h4,
 p {
   margin: 0;
 }
@@ -37,14 +40,19 @@ button {
   cursor: pointer;
 }
 
-/* Keyboard focus only; no browser-default rings. */
+/* Keyboard focus only; surfaces pick an ink, signal, or white ring for contrast. */
 :focus-visible {
-  outline: 2px solid var(--signal);
-  outline-offset: 3px;
+  outline: 2px solid var(--focus-ring, var(--signal));
+  outline-offset: 2px;
 }
 
 :focus:not(:focus-visible) {
   outline: none;
+}
+
+::selection {
+  background: var(--signal);
+  color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -53,5 +61,6 @@ button {
   *::after {
     scroll-behavior: auto !important;
     transition: none !important;
+    animation: none !important;
   }
 }

@@ -1,26 +1,22 @@
 .skeleton {
-  width: 110px;
-  margin: auto;
+  width: 100%;
+  max-width: 360px;
+  padding: 16px 0;
   display: grid;
-  gap: 10px;
-  opacity: 0.19;
+  gap: 12px;
+  opacity: 0.22;
 }
 
 .skeleton > span {
-  height: 7px;
-  border-radius: 999px;
-  background: var(--white);
-  animation: pulse 1.6s ease-in-out infinite;
+  height: 12px;
+  border-radius: 6px;
+  background: currentColor;
 }
 
-@keyframes pulse {
-  50% {
-    opacity: 0.55;
-  }
+.skeleton > span:nth-child(2) {
+  width: 82%;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .skeleton > span {
-    animation: none;
-  }
+.skeleton > span:nth-child(3) {
+  width: 60%;
 }

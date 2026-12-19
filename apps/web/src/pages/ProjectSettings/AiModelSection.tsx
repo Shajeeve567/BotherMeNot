@@ -21,7 +21,7 @@ export function AiModelSection({ projectId }: { projectId: string }) {
   const query = useAiConfig(projectId);
 
   return (
-    <Panel eyebrow="AI MODEL" title="Model and API key" description={DESCRIPTION}>
+    <Panel eyebrow="AI model" title="Model and API key" description={DESCRIPTION}>
       {query.isPending ? (
         <Skeleton label="AI model loading" />
       ) : query.isError ? (
@@ -84,7 +84,7 @@ function AiModelForm({ projectId, saved }: { projectId: string; saved: AiConfig 
       <div className={styles.status}>
         {saved ? (
           <>
-            <KeyRound size={18} strokeWidth={2.4} aria-hidden="true" />
+            <KeyRound size={18} strokeWidth={1.75} aria-hidden="true" />
             <span>
               <strong>{providerLabel(saved.provider)}</strong> · <code>{saved.model}</code> · key{" "}
               <code aria-label={`ending in ${saved.keyHint}`}>••••{saved.keyHint}</code>

@@ -1,11 +1,12 @@
 .page {
   position: relative;
   min-height: 100vh;
-  overflow: hidden;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: 35px clamp(20px, 3vw, 35px);
-  background: var(--green-700);
+  padding: 24px clamp(20px, 4vw, 40px);
+  background: var(--green-800);
+  --focus-ring: var(--signal);
 }
 
 .header,
@@ -13,7 +14,7 @@
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 1220px;
+  max-width: 1120px;
   margin: 0 auto;
 }
 
@@ -25,44 +26,35 @@
 }
 
 .repoLink {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 9px;
-  min-height: 44px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.24px;
-  white-space: nowrap;
-  color: #e5eee6;
-  border-radius: 8px;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  color: var(--mint-200);
+  transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
 }
 
 .repoLink:hover {
+  background: rgba(255, 255, 255, 0.08);
   color: var(--white);
 }
-
-.repoArrow {
-  font-size: 17px;
-}
-
-/* ── Main grid: stacks automatically once two 420px columns no longer fit (~900px) ── */
 
 .main {
   position: relative;
   z-index: 1;
   flex: 1;
   width: 100%;
-  max-width: 1050px;
+  max-width: 1040px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-  column-gap: 104.544px;
-  row-gap: 56px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  gap: clamp(36px, 6vw, 80px);
   align-items: center;
-  padding: 55px 0;
+  padding: 48px 0;
 }
-
-/* ── Left: pitch ── */
 
 .pitch {
   display: flex;
@@ -71,90 +63,65 @@
   max-width: 480px;
 }
 
-.eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 16.5px;
-  letter-spacing: 1.21px;
-  color: var(--mint-300);
-}
-
-.eyebrowDot {
-  width: 9px;
-  height: 9px;
-  border-radius: 999px;
-  background: var(--mint-300);
-}
-
 .title {
-  margin-top: 22px;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(56px, 6vw, 81.312px);
-  line-height: 0.86;
-  letter-spacing: 0.813px;
-}
-
-.noise {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: 0.92em;
-  letter-spacing: 0;
+  font-size: clamp(44px, 5.2vw, 68px);
+  line-height: 0.96;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--white);
 }
 
 .lede {
-  margin-top: 44px;
-  max-width: 405px;
+  margin-top: 20px;
+  max-width: 42ch;
   font-size: 16px;
-  line-height: 26.4px;
-  color: var(--mint-body);
+  line-height: 1.6;
+  color: var(--mint-100);
   text-wrap: pretty;
 }
 
 .events {
   align-self: stretch;
-  margin-top: 45px;
+  margin-top: 32px;
   display: grid;
-  gap: 10px;
-  padding: 18px;
-  border-radius: 16px;
-  background: rgba(23, 75, 27, 0.24);
-  box-shadow: inset 0 0 0 0.8px rgba(255, 255, 255, 0.176);
+  gap: 4px;
+  padding: 8px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--green-hairline);
+  background: var(--green-panel);
 }
 
 .event {
   display: grid;
-  grid-template-columns: 9px minmax(0, 1fr) auto;
-  gap: 10px;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: center;
-  padding: 11px 12px;
-  border-radius: 9px;
+  padding: 12px;
+  border-radius: var(--radius-control);
   font-family: var(--font-mono);
-  color: #a5b9a6;
+  color: var(--mint-200);
 }
 
 .eventSent {
   background: var(--ink);
-  box-shadow: 0 10px 24px 0 rgba(9, 53, 14, 0.23);
   color: var(--white);
 }
 
 .eventText {
-  font-size: 11px;
-  line-height: 16.5px;
+  font-size: 12px;
+  line-height: 1.4;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .tag {
+  font-size: 12px;
   font-weight: 500;
-  font-size: 9px;
-  line-height: 13.5px;
-  letter-spacing: 0.36px;
+  white-space: nowrap;
+  color: var(--mint-300);
 }
 
 .eventSent .tag {
@@ -163,195 +130,155 @@
 
 .dotMuted,
 .dotSignal {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
 }
 
 .dotMuted {
-  background: #809781;
+  background: var(--green-400);
 }
 
 .dotSignal {
   background: var(--signal);
-  box-shadow: 0 0 0 4px rgba(216, 242, 99, 0.125);
 }
 
-.focus {
-  margin-top: 26px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 16.5px;
-  color: #d9e5d9;
-}
-
-.focus > span {
-  margin-right: 8px;
-  color: var(--white);
-}
-
-/* ── Right: paper card ── */
+/* ── Paper sign-in card ── */
 
 .card {
-  --pad-x: clamp(28px, 6vw, 52px);
   position: relative;
   width: 100%;
-  max-width: 480px;
-  justify-self: center;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 54px var(--pad-x) 0;
-  border-radius: 28px;
+  display: grid;
+  gap: 24px;
+  padding: 36px 32px 0;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--paper-rule-soft);
   background: var(--paper);
-  box-shadow: 0 35px 70px 0 rgba(13, 53, 17, 0.267);
+  color: var(--ink);
+  box-shadow: var(--shadow-raised);
+  --focus-ring: var(--ink);
 }
 
-/* Ink strip across the top */
 .card::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 8px;
+  height: 4px;
   background: var(--ink);
 }
 
+.cardTop {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
 .tile {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 15px;
-  background: var(--green-700);
-  rotate: -6deg;
-}
-
-.welcome {
-  margin-top: 30px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 16.5px;
-  letter-spacing: 1.1px;
-  color: var(--green-700);
+  border-radius: var(--radius-control);
+  background: var(--green-800);
+  color: var(--signal);
 }
 
 .cardTitle {
-  margin-top: 14px;
-  font-family: var(--font-serif);
-  font-weight: 400;
-  font-size: 48px;
-  line-height: 1;
-  letter-spacing: -0.5px;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
 .cardBody {
-  margin-top: 24px;
-  max-width: 376px;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--paper-text);
-  text-wrap: pretty;
 }
 
 .githubButton {
-  align-self: stretch;
-  margin-top: 30px;
-  height: 57px;
+  height: 48px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 18px;
-  border-radius: 12px;
+  padding: 0 16px;
+  border-radius: var(--radius-control);
   background: var(--ink);
   color: var(--white);
-  font-size: 15px;
-  font-weight: 600;
-  transition: background-color 120ms ease;
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: var(--highlight-ink);
+  transition: background-color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease);
 }
 
 .githubButton:hover {
-  background: var(--green-900);
+  background: var(--green-950);
+}
+
+.githubButton:active {
+  transform: scale(0.98);
 }
 
 .arrow {
+  flex: none;
   margin-left: auto;
-  font-size: 21px;
-  line-height: 1;
-}
-
-.divider {
-  align-self: stretch;
-  margin-top: 25px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 12px;
-  align-items: center;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 15px;
-  color: #88908a;
-}
-
-.divider > span:not(:nth-child(2)) {
-  height: 1px;
-  background: var(--paper-rule);
 }
 
 .legal {
-  margin-top: 25px;
-  font-size: 11px;
-  line-height: 17.05px;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--paper-muted);
 }
 
 .legal a {
-  color: var(--green-700);
+  color: var(--green-800);
   text-decoration: underline;
   text-underline-offset: 2px;
   border-radius: 4px;
 }
 
 .legal a:hover {
-  color: var(--green-900);
+  color: var(--ink);
 }
 
-/* Bleeds to the card edges */
 .secure {
-  align-self: stretch;
-  margin: 25px calc(-1 * var(--pad-x)) 0;
-  padding: 15px var(--pad-x);
-  border-top: 0.8px solid #d8d9d0;
+  margin: 0 -32px;
+  padding: 14px 32px;
+  border-top: 1px solid var(--paper-rule);
+  background: var(--paper-inset);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 15px;
-  color: #7b847d;
+  font-size: 12px;
+  color: var(--paper-text);
 }
 
-.secureGlyph {
-  font-size: 17px;
-  line-height: 25.5px;
-  color: var(--green-700);
+.secureIcon {
+  flex: none;
+  color: var(--green-800);
 }
 
-/* Paper surface: the signal-yellow ring is invisible here, so use ink. */
-.card :focus-visible {
-  outline-color: var(--ink);
-}
-
-@media (max-width: 900px) {
-  .deco {
-    display: none;
+@media (max-width: 860px) {
+  .main {
+    grid-template-columns: 1fr;
+    max-width: 480px;
+    padding: 36px 0;
   }
 }
 
-@media (max-width: 420px) {
-  .repoVerb {
-    display: none;
+@media (max-width: 480px) {
+  .card {
+    padding: 32px 24px 0;
+  }
+
+  .secure {
+    margin: 0 -24px;
+    padding: 14px 24px;
   }
 }

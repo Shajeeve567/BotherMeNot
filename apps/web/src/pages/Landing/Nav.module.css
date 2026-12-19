@@ -1,84 +1,188 @@
-.nav {
+.wrap {
   position: sticky;
-  top: 12px;
-  z-index: 10;
-  width: min(1160px, calc(100% - 24px));
+  top: 0;
+  z-index: 20;
+  background: var(--ink);
+  border-bottom: 1px solid var(--ink-hairline-strong);
+  box-shadow: 0 8px 24px -18px rgba(0, 0, 0, 0.55);
+  --focus-ring: var(--signal);
+}
+
+.nav {
+  width: min(1200px, calc(100% - 48px));
   height: 64px;
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 0 8px 0 24px;
-  border-radius: 20px;
-  background: var(--ink);
+  gap: 24px;
 }
 
-/* Center links scroll horizontally when space runs out. */
+.left {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  min-width: 0;
+}
+
 .links {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .link {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 44px;
-  padding: 0 16px;
-  border-radius: 12px;
+  gap: 4px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
   font-size: 14px;
   font-weight: 500;
-  letter-spacing: 0.06em;
+  color: var(--mint-200);
   white-space: nowrap;
-  color: var(--grey-500);
-  transition: background-color 120ms ease;
+  transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
 }
 
 .link:hover {
-  background: var(--ink-hover);
+  background: var(--ink-raised);
   color: var(--white);
 }
 
-.active {
-  background: var(--ink-hover);
+.right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.signIn {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--mint-100);
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
+}
+
+.signIn:hover {
+  background: var(--ink-raised);
   color: var(--white);
 }
 
 .cta {
-  flex: none;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  height: 48px;
-  padding: 0 20px;
-  border-radius: 14px;
-  background: var(--green-600);
-  font-size: 15px;
-  font-weight: 600;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
   white-space: nowrap;
-  transition: background-color 120ms ease;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    transform var(--duration-fast) var(--ease);
 }
 
 .cta:hover {
-  background: var(--green-700);
+  background: var(--white);
 }
 
-/* Narrow screens: keep the bell chip, drop the wordmark so the links have room. */
+.cta:active {
+  transform: scale(0.98);
+}
+
+/* ── Mobile menu toggle & drawer ── */
+
+.menuButton {
+  display: none;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--ink-hairline-strong);
+  background: var(--ink-surface);
+  color: var(--white);
+  transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease);
+}
+
+.menuButton:hover {
+  background: var(--ink-raised);
+}
+
+.mobileMenu {
+  display: none;
+}
+
 @media (max-width: 760px) {
   .nav {
-    padding-left: 12px;
-    gap: 8px;
+    width: calc(100% - 32px);
+    height: 60px;
+    gap: 12px;
   }
 
-  .nav > a:first-child > span:last-child {
+  .links,
+  .signIn {
     display: none;
   }
 
-  .link {
-    padding: 0 10px;
+  .menuButton {
+    display: inline-flex;
+  }
+
+  .mobileMenu {
+    display: block;
+    border-top: 1px solid var(--ink-hairline);
+    background: var(--ink);
+  }
+
+  .mobileLinks {
+    width: calc(100% - 32px);
+    margin: 0 auto;
+    padding: 8px 0 16px;
+    display: grid;
+    gap: 4px;
+  }
+
+  .mobileLink,
+  .mobileSignIn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: var(--radius-control);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--mint-100);
+    transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
+  }
+
+  .mobileLink:hover,
+  .mobileSignIn:hover {
+    background: var(--ink-raised);
+    color: var(--white);
+  }
+
+  .mobileSignIn {
+    margin-top: 8px;
+    border: 1px solid var(--ink-hairline-strong);
+    background: var(--ink-surface);
+    color: var(--white);
+  }
+}
+
+/* Very narrow phones: keep the bell chip, Get started CTA, and menu toggle with breathing room. */
+@media (max-width: 380px) {
+  .left > a > span:last-child {
+    display: none;
   }
 }

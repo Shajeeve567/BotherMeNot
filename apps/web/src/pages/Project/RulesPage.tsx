@@ -10,7 +10,7 @@ export function RulesPage() {
       <title>{`${project.name} rules · Bother Me Not`}</title>
 
       <Panel
-        eyebrow="DRAFT"
+        eyebrow="Draft"
         title="Rules"
         description="Add simple rules that run before the AI, such as ignoring bot authors or always delivering failing checks. Until then, the AI context decides what is worth an alert."
       />

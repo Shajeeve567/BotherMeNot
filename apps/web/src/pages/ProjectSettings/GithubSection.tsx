@@ -63,7 +63,7 @@ export function GithubSection({ projectId }: { projectId: string }) {
 
   return (
     <Panel
-      eyebrow="GITHUB"
+      eyebrow="GitHub"
       title="Repositories"
       description="Choose the repositories this project should watch. Each repository can feed one project; one GitHub installation serves all of yours."
     >

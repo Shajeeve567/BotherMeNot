@@ -1,4 +1,9 @@
 .pending {
   min-height: 100vh;
-  background: var(--green-700);
+  background-color: var(--green-800);
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% -8%, rgba(85, 127, 89, 0.5) 0%, transparent 65%),
+    linear-gradient(to right, rgba(235, 242, 236, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(235, 242, 236, 0.045) 1px, transparent 1px);
+  background-size: auto, 32px 32px, 32px 32px;
 }

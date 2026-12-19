@@ -1,5 +1,6 @@
 import { signalViewSchema, type SignalView } from "@bother-me-not/contracts";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button";
 import { Notice } from "../../components/ui/Notice";
@@ -19,9 +20,9 @@ const VIEWS: { value: SignalView; label: string }[] = [
 ];
 
 const EMPTY: Record<SignalView, string> = {
-  all: "Nothing has come in yet. Events from the connected repositories show up here as they happen.",
-  delivered: "Nothing was important enough to deliver yet.",
-  skipped: "Nothing has been filtered out yet.",
+  all: "Nothing has come in yet. Events from connected repositories appear here as they arrive.",
+  delivered: "No events were judged worth delivering yet.",
+  skipped: "No events have been skipped yet.",
   failed: "No failures. Everything that arrived was evaluated.",
 };
 
@@ -32,11 +33,23 @@ const TYPE_LABEL: Record<string, string> = {
   check_run: "Check run",
 };
 
+const URGENCY_LABEL: Record<string, string> = {
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+};
+
+function getAlertState(alert: Alert): "failed" | "delivered" | "skipped" | "waiting" {
+  if (alert.status === "failed") return "failed";
+  if (!alert.decision) return "waiting";
+  return alert.decision.deliver ? "delivered" : "skipped";
+}
+
 export function AlertsPage() {
   const project = useCurrentProject();
   const [params, setParams] = useSearchParams();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  // The URL is the source of truth for the filter, so a filtered view survives a reload.
   const parsedView = signalViewSchema.safeParse(params.get("view"));
   const view: SignalView = parsedView.success ? parsedView.data : "all";
 
@@ -44,6 +57,23 @@ export function AlertsPage() {
   const connections = useConnections(project.id);
   const items = alerts.data?.pages.flatMap((p) => p.signals) ?? [];
   const noRepo = connections.isSuccess && connections.data.length === 0;
+
+  // Keep the selection valid whenever the filter or fetched list changes.
+  useEffect(() => {
+    if (items.length === 0) {
+      setSelectedId(null);
+      return;
+    }
+    if (!selectedId || !items.some((a) => a.id === selectedId)) {
+      setSelectedId(items[0]?.id ?? null);
+    }
+  }, [items, selectedId]);
+
+  const selected = items.find((a) => a.id === selectedId) ?? items[0] ?? null;
+
+  const deliveredCount = items.filter((a) => getAlertState(a) === "delivered").length;
+  const skippedCount = items.filter((a) => getAlertState(a) === "skipped").length;
+  const failedCount = items.filter((a) => getAlertState(a) === "failed").length;
 
   const setView = (next: SignalView) =>
     setParams(
@@ -59,7 +89,7 @@ export function AlertsPage() {
       <title>{`${project.name} alerts · Bother Me Not`}</title>
 
       <div className={styles.toolbar}>
-        <div className={styles.chips} role="group" aria-label="Show">
+        <div className={styles.chips} role="group" aria-label="Filter alerts">
           {VIEWS.map((v) => (
             <button
               key={v.value}
@@ -73,14 +103,44 @@ export function AlertsPage() {
           ))}
         </div>
 
-        <Button
-          variant="secondary"
-          onClick={() => void alerts.refetch()}
-          pending={alerts.isRefetching && !alerts.isFetchingNextPage}
-          pendingLabel="Refreshing…"
-        >
-          Refresh
-        </Button>
+        <div className={styles.toolbarRight}>
+          {items.length > 0 && (
+            <dl className={styles.summaryStrip} aria-label="Loaded alert counts">
+              <div>
+                <dt>Loaded</dt>
+                <dd>{items.length}</dd>
+              </div>
+              {view === "all" && (
+                <>
+                  <div>
+                    <dt>Delivered</dt>
+                    <dd className={styles.signalValue}>{deliveredCount}</dd>
+                  </div>
+                  <div>
+                    <dt>Skipped</dt>
+                    <dd>{skippedCount}</dd>
+                  </div>
+                  {failedCount > 0 && (
+                    <div>
+                      <dt>Failed</dt>
+                      <dd>{failedCount}</dd>
+                    </div>
+                  )}
+                </>
+              )}
+            </dl>
+          )}
+
+          <Button
+            variant="inverse"
+            onClick={() => void alerts.refetch()}
+            pending={alerts.isRefetching && !alerts.isFetchingNextPage}
+            pendingLabel="Refreshing"
+          >
+            <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {alerts.isPending ? (
@@ -88,73 +148,134 @@ export function AlertsPage() {
       ) : alerts.isError ? (
         <Notice tone="error">{describeError(alerts.error)}</Notice>
       ) : items.length === 0 ? (
-        <p className={styles.empty}>
-          {noRepo ? (
-            <>
-              No repository is connected to this project yet.{" "}
-              <Link to={`/dashboard/projects/${project.id}/settings`}>Connect one in Settings</Link> and its events will show up here.
-            </>
-          ) : (
-            EMPTY[view]
-          )}
-        </p>
+        <div className={styles.empty}>
+          <p className={styles.emptyText}>
+            {noRepo ? (
+              <>
+                No repository is connected to this project yet.{" "}
+                <Link to={`/dashboard/projects/${project.id}/settings`} className={styles.emptyLink}>
+                  Connect one in Settings
+                </Link>{" "}
+                and its events will appear here.
+              </>
+            ) : (
+              EMPTY[view]
+            )}
+          </p>
+        </div>
       ) : (
-        <>
-          <ul className={styles.list} aria-label="Alerts">
-            {items.map((a) => (
-              <li key={a.id}>
-                <AlertCard alert={a} />
-              </li>
-            ))}
-          </ul>
-          {alerts.hasNextPage && (
-            <div className={styles.more}>
-              <Button
-                variant="secondary"
-                onClick={() => void alerts.fetchNextPage()}
-                pending={alerts.isFetchingNextPage}
-                pendingLabel="Loading…"
-              >
-                Load more
-              </Button>
-            </div>
-          )}
-        </>
+        <div className={styles.desk}>
+          <div className={styles.queueWrap}>
+            <ul className={styles.queue} aria-label="Alert queue">
+              {items.map((alert) => {
+                const state = getAlertState(alert);
+                const active = selected?.id === alert.id;
+                return (
+                  <li key={alert.id}>
+                    <button
+                      type="button"
+                      aria-pressed={active}
+                      className={active ? `${styles.row} ${styles.rowActive}` : styles.row}
+                      onClick={() => setSelectedId(alert.id)}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`${styles.rowDot} ${
+                          state === "delivered"
+                            ? styles.dotDelivered
+                            : state === "failed"
+                              ? styles.dotFailed
+                              : styles.dotMuted
+                        }`}
+                      />
+                      <span className={styles.rowBody}>
+                        <span className={styles.rowTitle}>{alert.title ?? "Untitled event"}</span>
+                        <span className={styles.rowMeta}>
+                          {alert.repo ?? "Unknown repository"}
+                          {alert.author ? ` · ${alert.author}` : ""}
+                        </span>
+                      </span>
+                      <span className={styles.rowAside}>
+                        {alert.decision ? (
+                          <span className={styles.rowScore}>{alert.decision.score}</span>
+                        ) : (
+                          <span className={styles.rowState}>
+                            {state === "failed" ? "Err" : "…"}
+                          </span>
+                        )}
+                        <time
+                          className={styles.rowTime}
+                          dateTime={alert.receivedAt}
+                          title={formatDateTime(alert.receivedAt)}
+                        >
+                          {formatAgo(alert.receivedAt)}
+                        </time>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {alerts.hasNextPage && (
+              <div className={styles.more}>
+                <Button
+                  variant="inverse"
+                  onClick={() => void alerts.fetchNextPage()}
+                  pending={alerts.isFetchingNextPage}
+                  pendingLabel="Loading"
+                >
+                  Load more
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {selected && <AlertInspector alert={selected} />}
+        </div>
       )}
     </>
   );
 }
 
-function AlertCard({ alert }: { alert: Alert }) {
+function AlertInspector({ alert }: { alert: Alert }) {
   const { decision } = alert;
-  const failed = alert.status === "failed";
-  const waiting = !failed && !decision;
+  const state = getAlertState(alert);
 
   return (
-    <article className={styles.card}>
-      <div className={styles.top}>
+    <aside className={styles.inspector} aria-label="Selected alert details">
+      <div className={styles.inspectorTop}>
         <div className={styles.badges}>
-          {failed ? (
+          {state === "failed" ? (
             <span className={`${styles.badge} ${styles.failed}`}>Failed</span>
           ) : decision ? (
             <>
-              <span className={`${styles.badge} ${decision.deliver ? styles.delivered : styles.skipped}`}>
+              <span
+                className={`${styles.badge} ${decision.deliver ? styles.delivered : styles.skipped}`}
+              >
                 {decision.deliver ? "Delivered" : "Skipped"}
               </span>
-              <span className={`${styles.badge} ${styles[decision.urgency]}`}>{decision.urgency} urgency</span>
+              <span className={`${styles.badge} ${styles[decision.urgency]}`}>
+                {URGENCY_LABEL[decision.urgency] ?? decision.urgency} urgency
+              </span>
             </>
           ) : (
-            <span className={`${styles.badge} ${styles.waiting}`}>Evaluating…</span>
+            <span className={`${styles.badge} ${styles.waiting}`}>Evaluating</span>
           )}
           <span className={styles.type}>{TYPE_LABEL[alert.type] ?? alert.type}</span>
         </div>
-        <time className={styles.time} dateTime={alert.receivedAt} title={formatDateTime(alert.receivedAt)}>
-          {formatAgo(alert.receivedAt)}
+
+        <time
+          className={styles.time}
+          dateTime={alert.receivedAt}
+          title={formatDateTime(alert.receivedAt)}
+        >
+          {formatDateTime(alert.receivedAt)}
         </time>
       </div>
 
-      <h2 className={styles.title}>
-        {alert.title ?? "Untitled event"}
+      <h2 className={styles.inspectorTitle}>
+        <span>{alert.title ?? "Untitled event"}</span>
         {alert.url && (
           <a
             href={alert.url}
@@ -163,28 +284,64 @@ function AlertCard({ alert }: { alert: Alert }) {
             className={styles.link}
             aria-label="Open on GitHub (opens in a new tab)"
           >
-            <ExternalLink size={16} strokeWidth={2.4} aria-hidden="true" />
+            <ExternalLink size={16} strokeWidth={1.75} aria-hidden="true" />
           </a>
         )}
       </h2>
 
-      <p className={styles.meta}>
-        {alert.repo ?? "Unknown repository"}
-        {alert.author && ` · ${alert.author}`}
-      </p>
+      <dl className={styles.facts}>
+        <div>
+          <dt>Repository</dt>
+          <dd>{alert.repo ?? "Unknown repository"}</dd>
+        </div>
+        {alert.author && (
+          <div>
+            <dt>Author</dt>
+            <dd>{alert.author}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Received</dt>
+          <dd>{formatAgo(alert.receivedAt)}</dd>
+        </div>
+      </dl>
 
       {decision && (
         <div className={styles.decision}>
-          <p className={styles.summary}>{decision.summary}</p>
-          <p className={styles.reason}>{decision.reason}</p>
-          <p className={styles.score}>
-            Score {decision.score}/100 · {decision.evaluator === "ai" ? (decision.model ?? "AI") : "Rules"}
-          </p>
+          <div className={styles.scoreRow}>
+            <span className={styles.scoreLabel}>
+              {decision.evaluator === "ai" ? (decision.model ?? "AI engine") : "Rules"}
+            </span>
+            <span className={styles.scoreValue}>
+              Score <strong>{decision.score}</strong>/100
+            </span>
+          </div>
+          <div className={styles.meterTrack} aria-hidden="true">
+            <div
+              className={
+                decision.deliver ? `${styles.meterFill} ${styles.meterFillDelivered}` : styles.meterFill
+              }
+              style={{ width: `${Math.min(100, Math.max(0, decision.score))}%` }}
+            />
+          </div>
+
+          <div className={styles.decisionCopy}>
+            <p className={styles.summary}>{decision.summary}</p>
+            <p className={styles.reason}>{decision.reason}</p>
+          </div>
         </div>
       )}
 
-      {failed && <p className={styles.errorText}>{alert.error ?? "Something went wrong while evaluating this event."}</p>}
-      {waiting && <p className={styles.reason}>Waiting for the AI to look at this. Refresh in a moment.</p>}
-    </article>
+      {state === "failed" && (
+        <p className={styles.errorText}>
+          {alert.error ?? "Something went wrong while evaluating this event."}
+        </p>
+      )}
+      {state === "waiting" && (
+        <p className={styles.waitingText}>
+          Waiting for evaluation to finish. Refresh in a moment to see the decision.
+        </p>
+      )}
+    </aside>
   );
 }

@@ -1,68 +1,137 @@
-.grid {
+.rail {
   list-style: none;
-  margin: 40px 0 0;
+  margin: 48px 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--green-hairline-strong);
+  background: rgba(16, 76, 22, 0.42);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
 }
 
-.card {
+.step {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 36px 32px 40px;
-  border-radius: 44px;
-  background: var(--green-600);
+  gap: 12px;
+  padding: 28px;
 }
 
-.cardTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.step + .step {
+  border-left: 1px solid var(--green-hairline);
 }
 
-.number {
-  width: 64px;
-  height: 64px;
+.stepMeta {
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding-top: 6px;
-  border-radius: 999px;
-  background: var(--ink);
-  font-family: var(--font-display);
-  font-size: 32px;
-  line-height: 1;
+  gap: 8px;
+  color: var(--signal);
 }
 
-.iconChip {
-  width: 52px;
-  height: 52px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: var(--green-700);
+.icon {
+  flex: none;
+}
+
+.stage {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--mint-300);
 }
 
 .title {
-  margin-top: 10px;
-  font-family: var(--font-serif);
-  font-weight: 400;
-  font-size: 30px;
-  line-height: 1.1;
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--white);
 }
 
 .body {
-  font-size: 17px;
-  line-height: 1.55;
-  color: var(--mint-100);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--mint-200);
   text-wrap: pretty;
 }
 
-/* A hairline above the section, with the eyebrow row sitting under it. */
-.section {
-  padding-top: 40px;
-  border-top: 1px solid rgba(166, 199, 169, 0.35);
+/* ── Compact pipeline strip ── */
+
+.pipeline {
+  margin-top: 48px;
+  padding: 20px 24px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--green-hairline);
+  background: var(--green-panel);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 8px;
+}
+
+.nodeWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.node {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--mint-100);
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  background: rgba(27, 27, 27, 0.28);
+  border: 1px solid var(--green-hairline);
+  white-space: nowrap;
+}
+
+.nodeActive {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--signal);
+}
+
+.arrow {
+  color: var(--green-400);
+  flex: none;
+}
+
+@media (max-width: 860px) {
+  .rail {
+    grid-template-columns: 1fr;
+  }
+
+  .step {
+    padding: 24px;
+  }
+
+  .step + .step {
+    border-left: 0;
+    border-top: 1px solid var(--green-hairline);
+  }
+}
+
+@media (max-width: 720px) {
+  .pipeline {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 16px;
+  }
+
+  .nodeWrap {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .node {
+    width: 100%;
+    text-align: center;
+  }
+
+  .arrow {
+    transform: rotate(90deg);
+  }
 }

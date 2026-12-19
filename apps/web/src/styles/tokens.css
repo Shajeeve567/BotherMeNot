@@ -1,16 +1,24 @@
-/* Design tokens from the handoff README. Components reference these, never raw hex. */
+/* Design tokens preserving the Bother Me Not forest, ink, paper, and signal palette. */
 :root {
   /* Ink */
   --ink: #1b1b1b;
+  --ink-surface: #222522;
+  --ink-raised: #2a2f2a;
   --ink-hover: #2d2d2d;
-  --ink-rule: #373737;
+  --ink-rule: #343934;
+  --ink-hairline: rgba(255, 255, 255, 0.1);
+  --ink-hairline-strong: rgba(255, 255, 255, 0.18);
 
-  /* Greens */
+  /* Greens (brand core) */
+  --green-950: #0c3310;
   --green-900: #104c16;
   --green-800: #255d2b;
   --green-700: #37653c;
   --green-600: #557f59;
   --green-400: #7fa382;
+  --green-panel: #2c5432;
+  --green-hairline: rgba(235, 242, 236, 0.16);
+  --green-hairline-strong: rgba(235, 242, 236, 0.28);
 
   /* Text on green */
   --mint-100: #ebf2ec;
@@ -20,37 +28,68 @@
   --mint-meta: #d8e3d9;
 
   /* Neutrals */
+  --grey-400: #b8bcb8;
   --grey-500: #a0a0a0;
   --grey-600: #848484;
   --white: #ffffff;
 
-  /* Accent */
+  /* Accent (reserved strictly for "worth interrupting" signal & focus cues) */
   --signal: #d8f263;
+  --signal-dim: rgba(216, 242, 99, 0.16);
 
-  /* Paper card (Sign In) */
+  /* Paper surfaces */
   --paper: #f4f2e9;
+  --paper-raised: #faf8f2;
+  --paper-inset: #ebe8dc;
   --paper-rule: #d5d6cd;
-  --paper-text: #505a52;
-  --paper-muted: #69736c;
+  --paper-rule-soft: #ddded5;
+  --paper-rule-strong: #b9bbaf;
+  --paper-text: #454f47;
+  --paper-muted: #626c65;
+  --paper-placeholder: #8d9690;
 
-  /* Feedback on paper surfaces (not in the handoff; picked to sit with the greens) */
+  /* Secondary ink */
+  --ink-soft: #23331f;
+
+  /* Feedback on paper surfaces */
   --danger: #a3341f;
   --danger-hover: #82281a;
   --danger-tint: #f6e3dc;
   --danger-text: #7d2414;
   --success-tint: #e1ede2;
+  --amber-tint: #f3ecc4;
+  --amber-text: #5c4d0a;
   --input-bg: #fffdf8;
 
   /* Account avatar */
   --avatar-bg: #e4c3aa;
   --avatar-fg: #4b2f26;
 
+  /* Shape (4px scale, nested radius friendly) */
+  --radius-badge: 6px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+  --radius-pill: 999px;
+
+  /* Quiet depth */
+  --shadow-paper: 0 1px 2px rgba(16, 36, 18, 0.08), 0 8px 20px -16px rgba(16, 36, 18, 0.24);
+  --shadow-paper-hover: 0 2px 4px rgba(16, 36, 18, 0.1), 0 14px 28px -18px rgba(16, 36, 18, 0.3);
+  --shadow-raised: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 20px 44px -24px rgba(0, 0, 0, 0.45);
+  --highlight-ink: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 140ms;
+  --duration-base: 200ms;
+  --duration-enter: 380ms;
+
   /* Type */
   --font-display: "Luckiest Guy", sans-serif;
   --font-serif: "Libertinus Serif", Georgia, serif;
-  --font-sans: Inter, system-ui, sans-serif;
-  --font-mono: "DM Mono", ui-monospace, monospace;
+  --font-sans: Inter, system-ui, -apple-system, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Procedural grain: fractalNoise, desaturated, tiled at 240px */
+  /* Subtle procedural grain: fractalNoise, desaturated, tiled at 240px */
   --grain: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22240%22%20height%3D%22240%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.85%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22%2F%3E%3CfeColorMatrix%20type%3D%22saturate%22%20values%3D%220%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20filter%3D%22url%28%23n%29%22%2F%3E%3C%2Fsvg%3E");
 }

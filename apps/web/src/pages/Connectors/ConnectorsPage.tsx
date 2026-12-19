@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, GitBranch, ListChecks, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { GithubIcon } from "../../components/GithubIcon";
@@ -9,33 +9,53 @@ import styles from "./Connectors.module.css";
 interface Connector {
   id: string;
   name: string;
+  role: "Source" | "Destination";
   blurb: string;
   icon: ReactNode;
   /** Where the card goes. Connectors without a route are not available yet. */
   to?: string;
 }
 
-// A static list. GitHub (events in) and Slack (alerts out) work today; the rest show what is coming.
 const CONNECTORS: Connector[] = [
   {
     id: "github",
     name: "GitHub",
-    blurb: "Issues, pull requests, comments and checks from your repositories.",
-    icon: <GithubIcon size={26} strokeWidth={2.2} />,
+    role: "Source",
+    blurb: "Issues, pull requests, comments, and CI checks from your repositories.",
+    icon: <GithubIcon size={18} strokeWidth={1.75} />,
     to: "/dashboard/projects",
   },
-  { id: "gitlab", name: "GitLab", blurb: "Merge requests and pipelines.", icon: "G" },
-  { id: "slack", name: "Slack", blurb: "Receive alerts in a channel. Connect it in a project's settings.", icon: "S", to: "/dashboard/projects" },
-  { id: "linear", name: "Linear", blurb: "Issues and cycle updates.", icon: "L" },
+  {
+    id: "slack",
+    name: "Slack",
+    role: "Destination",
+    blurb: "Send approved alerts to a channel via incoming webhook. Configure inside a project.",
+    icon: <MessageSquare size={18} strokeWidth={1.75} aria-hidden="true" />,
+    to: "/dashboard/projects",
+  },
+  {
+    id: "gitlab",
+    name: "GitLab",
+    role: "Source",
+    blurb: "Merge requests and pipeline events.",
+    icon: <GitBranch size={18} strokeWidth={1.75} aria-hidden="true" />,
+  },
+  {
+    id: "linear",
+    name: "Linear",
+    role: "Source",
+    blurb: "Issue updates and cycle changes.",
+    icon: <ListChecks size={18} strokeWidth={1.75} aria-hidden="true" />,
+  },
 ];
 
-/** First screen after sign-in: where events come from. */
+/** First screen after sign-in: where events come from and where alerts go. */
 export function ConnectorsPage() {
   return (
     <div className={page.page}>
       <PageHeader
         title="Connectors"
-        subtitle="Choose where your events come from. Each connector feeds its own projects."
+        subtitle="Connect where events come from and where approved alerts are delivered."
       />
 
       <ul className={styles.grid} aria-label="Connectors">
@@ -43,16 +63,16 @@ export function ConnectorsPage() {
           <li key={c.id}>
             {c.to ? (
               <Link to={c.to} className={styles.card}>
-                <Body connector={c} />
+                <Body connector={c} available />
                 <span className={styles.open}>
                   Open projects
-                  <ArrowRight size={16} strokeWidth={2.4} aria-hidden="true" />
+                  <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
                 </span>
               </Link>
             ) : (
               <div className={`${styles.card} ${styles.disabled}`} aria-disabled="true">
-                <Body connector={c} />
-                <span className={styles.soon}>Coming soon</span>
+                <Body connector={c} available={false} />
+                <span className={styles.soon}>Not available yet</span>
               </div>
             )}
           </li>
@@ -62,10 +82,21 @@ export function ConnectorsPage() {
   );
 }
 
-function Body({ connector }: { connector: Connector }) {
+function Body({ connector, available }: { connector: Connector; available: boolean }) {
   return (
     <>
-      <span className={styles.icon}>{connector.icon}</span>
+      <div className={styles.cardTop}>
+        <span className={available ? styles.icon : `${styles.icon} ${styles.iconMuted}`}>
+          {connector.icon}
+        </span>
+        <span className={styles.status}>
+          <span
+            aria-hidden="true"
+            className={available ? `${styles.dot} ${styles.dotOn}` : styles.dot}
+          />
+          {available ? connector.role : "Planned"}
+        </span>
+      </div>
       <span className={styles.name}>{connector.name}</span>
       <span className={styles.blurb}>{connector.blurb}</span>
     </>

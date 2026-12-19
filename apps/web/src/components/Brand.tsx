@@ -3,9 +3,9 @@ import { Link } from "react-router";
 import styles from "./Brand.module.css";
 
 const SIZES = {
-  sm: { chip: 32, icon: 18 }, // landing nav
-  md: { chip: 36, icon: 22 }, // page headers
-  lg: { chip: 48, icon: 26 }, // landing footer
+  sm: { chip: 28, icon: 16 }, // sidebar & nav
+  md: { chip: 32, icon: 18 }, // page headers
+  lg: { chip: 40, icon: 22 }, // landing footer
 } as const;
 
 interface BrandProps {
@@ -22,10 +22,10 @@ export function Brand({ size = "md", muted = false, href }: BrandProps) {
 
   const content = (
     <>
-      <span className={styles.chip} style={{ width: chip, height: chip }}>
-        <Icon size={icon} strokeWidth={2.75} aria-hidden="true" />
+      <span className={muted ? `${styles.chip} ${styles.chipMuted}` : styles.chip} style={{ width: chip, height: chip }}>
+        <Icon size={icon} strokeWidth={1.75} aria-hidden="true" />
       </span>
-      <span className={styles.word}>BOTHER ME NOT</span>
+      <span className={styles.word}>Bother Me Not</span>
     </>
   );
 

@@ -13,11 +13,11 @@ export function Notice({ tone, children, onDismiss }: NoticeProps) {
   const Icon = tone === "error" ? CircleAlert : CircleCheck;
   return (
     <div role={tone === "error" ? "alert" : "status"} className={`${styles.notice} ${styles[tone]}`}>
-      <Icon size={18} strokeWidth={2.4} aria-hidden="true" className={styles.icon} />
+      <Icon size={18} strokeWidth={1.75} aria-hidden="true" className={styles.icon} />
       <div className={styles.body}>{children}</div>
       {onDismiss && (
         <button type="button" onClick={onDismiss} aria-label="Dismiss" className={styles.dismiss}>
-          <X size={16} strokeWidth={2.4} aria-hidden="true" />
+          <X size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
       )}
     </div>

@@ -1,26 +1,29 @@
 .notice {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--radius-control);
   font-size: 14px;
   line-height: 1.5;
+  --focus-ring: var(--ink);
 }
 
 .error {
   background: var(--danger-tint);
+  border: 1px solid rgba(163, 52, 31, 0.22);
   color: var(--danger-text);
 }
 
 .success {
   background: var(--success-tint);
+  border: 1px solid rgba(37, 93, 43, 0.2);
   color: var(--green-900);
 }
 
 .icon {
   flex: none;
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 .body {
@@ -32,8 +35,9 @@
   flex: none;
   display: flex;
   padding: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-badge);
   opacity: 0.7;
+  transition: opacity var(--duration-fast) var(--ease);
 }
 
 .dismiss:hover {

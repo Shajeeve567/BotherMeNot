@@ -1,9 +1,7 @@
-/* Column layout shared by every page rendered inside the workspace. */
+/* Shared column layout for pages rendered inside the workspace canvas. */
 .page {
   width: 100%;
-  max-width: 880px;
-  margin: 0 auto;
   display: grid;
   align-content: start;
-  gap: 28px;
+  gap: 24px;
 }

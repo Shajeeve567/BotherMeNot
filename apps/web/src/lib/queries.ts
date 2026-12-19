@@ -163,7 +163,9 @@ export function useProjectContext(projectId: string) {
   return useQuery({
     queryKey: keys.context(projectId),
     queryFn: ({ signal }) => projectContextApi.get(projectId, signal),
-    staleTime: 30_000,
+    // The AI updates its learned note in the background as events are evaluated.
+    staleTime: 15_000,
+    refetchInterval: 15_000,
   });
 }
 
