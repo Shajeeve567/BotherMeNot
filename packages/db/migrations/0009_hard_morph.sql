@@ -1,0 +1,2 @@
+ALTER TABLE "projectContext" ADD CONSTRAINT "projectContext_context_length_check" CHECK (char_length(btrim("projectContext"."context")) BETWEEN 1 AND 2000);--> statement-breakpoint
+ALTER TABLE "projects" ADD CONSTRAINT "projects_ai_context_length_check" CHECK ("projects"."ai_context" IS NULL OR char_length("projects"."ai_context") <= 2000);

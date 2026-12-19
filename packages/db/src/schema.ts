@@ -1,4 +1,5 @@
-import { pgTable, uuid, text, jsonb, timestamp, integer, index, unique } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { pgTable, uuid, text, jsonb, timestamp, integer, index, unique, check } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -65,15 +66,24 @@ export type AuthIdentityRow = typeof authIdentities.$inferSelect;
 export type NewAuthIdentityRow = typeof authIdentities.$inferInsert;
 
 
-export const projects = pgTable("projects", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  aiContext: text("ai_context"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const projects = pgTable(
+  "projects",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    aiContext: text("ai_context"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    aiContextLengthCheck: check(
+      "projects_ai_context_length_check",
+      sql`${table.aiContext} IS NULL OR char_length(${table.aiContext}) <= 2000`
+    ),
+  })
+);
 
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
@@ -89,7 +99,13 @@ export const projectContext = pgTable(
     context: text("context").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  }
+  },
+  (table) => ({
+    contextLengthCheck: check(
+      "projectContext_context_length_check",
+      sql`char_length(btrim(${table.context})) BETWEEN 1 AND 2000`
+    ),
+  })
 );
 
 export type ProjectContextRow = typeof projectContext.$inferSelect;
