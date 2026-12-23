@@ -21,6 +21,12 @@
   color: var(--green-900);
 }
 
+.warning {
+  background: var(--amber-tint);
+  border: 1px solid rgba(92, 77, 10, 0.22);
+  color: var(--amber-text);
+}
+
 .icon {
   flex: none;
   margin-top: 2px;

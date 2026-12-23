@@ -23,6 +23,7 @@ export {
 export { signalsRepo, type SignalView, type ListSignalsOptions } from "./repos/signals.js";
 export {
   deliveriesRepo,
+  type AlertDeliveryRow,
   type CreatePendingDeliveryInput,
   type ListDeliveriesOptions,
   type DeliveryListRow,

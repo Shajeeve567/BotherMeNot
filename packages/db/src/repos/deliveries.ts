@@ -1,12 +1,24 @@
-import { and, desc, eq, getTableColumns, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { db } from "../client.js";
-import { deliveries, notificationChannels, signals, type DeliveryRow } from "../schema.js";
+import { deliveries, notificationChannels, signals, type DeliveryRow, type DeliveryStatus } from "../schema.js";
 
 export interface DeliveryListRow extends DeliveryRow {
   channelLabel: string | null;
   signalType: string;
   signalPayload: unknown;
   signalFormatted: unknown;
+}
+
+export interface AlertDeliveryRow {
+  id: string;
+  signalId: string;
+  channelId: string | null;
+  channelType: string;
+  channelLabel: string | null;
+  status: DeliveryStatus;
+  attempts: number;
+  error: string | null;
+  sentAt: Date | null;
 }
 
 export interface CreatePendingDeliveryInput {
@@ -100,6 +112,26 @@ export const deliveriesRepo = {
       .where(and(...filters))
       .orderBy(desc(deliveries.createdAt), desc(deliveries.id))
       .limit(opts.limit + 1);
+  },
+
+  async listByProjectSignalIds(projectId: string, signalIds: string[]): Promise<AlertDeliveryRow[]> {
+    if (signalIds.length === 0) return [];
+    return db
+      .select({
+        id: deliveries.id,
+        signalId: deliveries.signalId,
+        channelId: deliveries.channelId,
+        channelType: deliveries.channelType,
+        channelLabel: notificationChannels.label,
+        status: deliveries.status,
+        attempts: deliveries.attempts,
+        error: deliveries.error,
+        sentAt: deliveries.sentAt,
+      })
+      .from(deliveries)
+      .leftJoin(notificationChannels, eq(notificationChannels.id, deliveries.channelId))
+      .where(and(eq(deliveries.projectId, projectId), inArray(deliveries.signalId, signalIds)))
+      .orderBy(deliveries.createdAt, deliveries.id);
   },
 
   /** A temporary failure with attempts left: keeps status "pending", records why. */

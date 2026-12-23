@@ -77,6 +77,17 @@
   color: var(--signal) !important;
 }
 
+.noticeLink {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.noticeLink:hover {
+  color: var(--ink);
+}
+
 /* ── Two-pane triage desk ── */
 
 .desk {
@@ -143,7 +154,7 @@
   border-radius: var(--radius-pill);
 }
 
-.dotDelivered {
+.dotApproved {
   background: var(--signal);
 }
 
@@ -179,6 +190,30 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rowDelivery {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--mint-300);
+}
+
+.rowDeliverySent {
+  color: var(--signal);
+}
+
+.rowDeliveryPending {
+  color: var(--mint-100);
+}
+
+.rowDeliveryFailed {
+  color: var(--danger-tint);
+}
+
+.rowDeliveryMissing {
+  color: var(--mint-300);
 }
 
 .rowActive .rowMeta {
@@ -263,7 +298,7 @@
   color: var(--paper-text);
 }
 
-.delivered {
+.approved {
   background: var(--ink);
   color: var(--signal);
 }
@@ -405,7 +440,7 @@
   transition: width var(--duration-base) var(--ease);
 }
 
-.meterFillDelivered {
+.meterFillApproved {
   background: var(--green-800);
 }
 
@@ -425,6 +460,119 @@
   font-size: 14px;
   line-height: 1.6;
   color: var(--paper-text);
+}
+
+.delivery {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--paper-rule);
+}
+
+.deliveryLabel {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--paper-muted);
+}
+
+.deliveryNotice {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--paper-text);
+}
+
+.deliveryNotice strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.deliveryLink {
+  font-weight: 500;
+  color: var(--green-800);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.deliveryLink:hover {
+  color: var(--ink);
+}
+
+.deliveryList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.deliveryItem {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--paper-inset);
+}
+
+.deliveryHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.deliveryChannel {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.deliveryStatus {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: var(--radius-badge);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.deliveryBadgeSent {
+  background: var(--success-tint);
+  color: var(--green-900);
+}
+
+.deliveryBadgePending {
+  background: var(--amber-tint);
+  color: var(--amber-text);
+}
+
+.deliveryBadgeFailed {
+  background: var(--danger-tint);
+  color: var(--danger-text);
+}
+
+.deliveryMeta {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--paper-muted);
+}
+
+.deliveryError {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid rgba(163, 52, 31, 0.22);
+  background: var(--danger-tint);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--danger-text);
+  overflow-wrap: anywhere;
 }
 
 .errorText {

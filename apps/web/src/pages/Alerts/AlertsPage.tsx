@@ -5,23 +5,23 @@ import { Link, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button";
 import { Notice } from "../../components/ui/Notice";
 import { Skeleton } from "../../components/ui/Skeleton";
-import type { Alert } from "../../lib/alerts";
+import type { Alert, AlertDelivery } from "../../lib/alerts";
 import { describeError } from "../../lib/api";
 import { formatAgo, formatDateTime } from "../../lib/format";
-import { useAlerts, useConnections } from "../../lib/queries";
+import { useAlerts, useChannels, useConnections } from "../../lib/queries";
 import { useCurrentProject } from "../Project/ProjectLayout";
 import styles from "./Alerts.module.css";
 
 const VIEWS: { value: SignalView; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "delivered", label: "Delivered" },
+  { value: "delivered", label: "Approved" },
   { value: "skipped", label: "Skipped" },
   { value: "failed", label: "Failed" },
 ];
 
 const EMPTY: Record<SignalView, string> = {
   all: "Nothing has come in yet. Events from connected repositories appear here as they arrive.",
-  delivered: "No events were judged worth delivering yet.",
+  delivered: "No events have been approved for delivery yet.",
   skipped: "No events have been skipped yet.",
   failed: "No failures. Everything that arrived was evaluated.",
 };
@@ -39,10 +39,47 @@ const URGENCY_LABEL: Record<string, string> = {
   low: "Low",
 };
 
-function getAlertState(alert: Alert): "failed" | "delivered" | "skipped" | "waiting" {
+function getAlertState(alert: Alert): "failed" | "approved" | "skipped" | "waiting" {
   if (alert.status === "failed") return "failed";
   if (!alert.decision) return "waiting";
-  return alert.decision.deliver ? "delivered" : "skipped";
+  return alert.decision.deliver ? "approved" : "skipped";
+}
+
+const DELIVERY_LABEL: Record<AlertDelivery["status"], string> = {
+  sent: "Sent",
+  pending: "Sending",
+  failed: "Failed",
+};
+
+type DeliveryTone = "sent" | "pending" | "failed" | "missing";
+
+const DELIVERY_TONE_CLASS: Record<DeliveryTone, string | undefined> = {
+  sent: styles.rowDeliverySent,
+  pending: styles.rowDeliveryPending,
+  failed: styles.rowDeliveryFailed,
+  missing: styles.rowDeliveryMissing,
+};
+
+function getDeliverySummary(alert: Alert): { label: string; tone: DeliveryTone } {
+  const { deliveries } = alert;
+  if (deliveries.length === 0) {
+    return { label: alert.status === "processed" ? "Not sent" : "Waiting to send", tone: "missing" };
+  }
+  const sent = deliveries.filter((d) => d.status === "sent").length;
+  const pending = deliveries.filter((d) => d.status === "pending");
+  if (pending.length > 0) {
+    return { label: pending.some((d) => d.error) ? "Retrying" : "Sending", tone: "pending" };
+  }
+  if (sent === deliveries.length) {
+    return { label: sent === 1 ? "Sent" : `Sent to ${sent}`, tone: "sent" };
+  }
+  if (sent > 0) return { label: `Sent to ${sent} of ${deliveries.length}`, tone: "failed" };
+  return { label: "Failed to send", tone: "failed" };
+}
+
+function channelName(delivery: AlertDelivery) {
+  const base = delivery.channelLabel ?? (delivery.channelType === "slack" ? "Slack" : delivery.channelType);
+  return delivery.channelRemoved ? `${base} (removed)` : base;
 }
 
 export function AlertsPage() {
@@ -55,8 +92,11 @@ export function AlertsPage() {
 
   const alerts = useAlerts(project.id, view);
   const connections = useConnections(project.id);
+  const channels = useChannels(project.id);
   const items = alerts.data?.pages.flatMap((p) => p.signals) ?? [];
   const noRepo = connections.isSuccess && connections.data.length === 0;
+  const noChannel = channels.isSuccess && channels.data.length === 0;
+  const settings = `/dashboard/projects/${encodeURIComponent(project.id)}/settings`;
 
   // Keep the selection valid whenever the filter or fetched list changes.
   useEffect(() => {
@@ -71,7 +111,7 @@ export function AlertsPage() {
 
   const selected = items.find((a) => a.id === selectedId) ?? items[0] ?? null;
 
-  const deliveredCount = items.filter((a) => getAlertState(a) === "delivered").length;
+  const approvedCount = items.filter((a) => getAlertState(a) === "approved").length;
   const skippedCount = items.filter((a) => getAlertState(a) === "skipped").length;
   const failedCount = items.filter((a) => getAlertState(a) === "failed").length;
 
@@ -87,6 +127,15 @@ export function AlertsPage() {
   return (
     <>
       <title>{`${project.name} alerts · Bother Me Not`}</title>
+
+      {noChannel && (
+        <Notice tone="warning">
+          <strong>Slack isn't connected.</strong> Approved alerts aren't being sent anywhere.{" "}
+          <Link to={settings} className={styles.noticeLink}>
+            Connect Slack in Settings
+          </Link>
+        </Notice>
+      )}
 
       <div className={styles.toolbar}>
         <div className={styles.chips} role="group" aria-label="Filter alerts">
@@ -113,8 +162,8 @@ export function AlertsPage() {
               {view === "all" && (
                 <>
                   <div>
-                    <dt>Delivered</dt>
-                    <dd className={styles.signalValue}>{deliveredCount}</dd>
+                    <dt>Approved</dt>
+                    <dd className={styles.signalValue}>{approvedCount}</dd>
                   </div>
                   <div>
                     <dt>Skipped</dt>
@@ -153,7 +202,7 @@ export function AlertsPage() {
             {noRepo ? (
               <>
                 No repository is connected to this project yet.{" "}
-                <Link to={`/dashboard/projects/${project.id}/settings`} className={styles.emptyLink}>
+                <Link to={settings} className={styles.emptyLink}>
                   Connect one in Settings
                 </Link>{" "}
                 and its events will appear here.
@@ -170,6 +219,7 @@ export function AlertsPage() {
               {items.map((alert) => {
                 const state = getAlertState(alert);
                 const active = selected?.id === alert.id;
+                const delivery = state === "approved" ? getDeliverySummary(alert) : null;
                 return (
                   <li key={alert.id}>
                     <button
@@ -181,8 +231,8 @@ export function AlertsPage() {
                       <span
                         aria-hidden="true"
                         className={`${styles.rowDot} ${
-                          state === "delivered"
-                            ? styles.dotDelivered
+                          state === "approved"
+                            ? styles.dotApproved
                             : state === "failed"
                               ? styles.dotFailed
                               : styles.dotMuted
@@ -194,6 +244,11 @@ export function AlertsPage() {
                           {alert.repo ?? "Unknown repository"}
                           {alert.author ? ` · ${alert.author}` : ""}
                         </span>
+                        {delivery && (
+                          <span className={`${styles.rowDelivery} ${DELIVERY_TONE_CLASS[delivery.tone]}`}>
+                            {delivery.label}
+                          </span>
+                        )}
                       </span>
                       <span className={styles.rowAside}>
                         {alert.decision ? (
@@ -231,14 +286,93 @@ export function AlertsPage() {
             )}
           </div>
 
-          {selected && <AlertInspector alert={selected} />}
+          {selected && <AlertInspector alert={selected} noChannel={noChannel} settings={settings} />}
         </div>
       )}
     </>
   );
 }
 
-function AlertInspector({ alert }: { alert: Alert }) {
+function DeliveryDetails({
+  alert,
+  noChannel,
+  settings,
+}: {
+  alert: Alert;
+  noChannel: boolean;
+  settings: string;
+}) {
+  if (alert.deliveries.length === 0) {
+    return (
+      <div className={styles.delivery}>
+        <p className={styles.deliveryLabel}>Delivery</p>
+        <p className={styles.deliveryNotice}>
+          {alert.status !== "processed" ? (
+            "Waiting for the engine to queue delivery."
+          ) : noChannel ? (
+            <>
+              <strong>Not sent.</strong> No notification channel is connected.{" "}
+              <Link to={settings} className={styles.deliveryLink}>
+                Connect Slack in Settings
+              </Link>
+            </>
+          ) : (
+            <>
+              <strong>Not sent.</strong> No delivery was recorded for this alert. Alerts approved before
+              Slack was connected are not sent automatically.
+            </>
+          )}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.delivery}>
+      <p className={styles.deliveryLabel}>Delivery</p>
+      <ul className={styles.deliveryList}>
+        {alert.deliveries.map((d) => {
+          const meta =
+            d.status === "sent" && d.sentAt
+              ? `sent ${formatAgo(d.sentAt)}`
+              : d.attempts > 1
+                ? `${d.attempts} attempts`
+                : d.status === "pending"
+                  ? "waiting for delivery"
+                  : null;
+          const statusClass =
+            d.status === "sent"
+              ? styles.deliveryBadgeSent
+              : d.status === "pending"
+                ? styles.deliveryBadgePending
+                : styles.deliveryBadgeFailed;
+          return (
+            <li key={d.id} className={styles.deliveryItem}>
+              <div className={styles.deliveryHead}>
+                <span className={styles.deliveryChannel}>{channelName(d)}</span>
+                <span className={`${styles.deliveryStatus} ${statusClass}`}>
+                  {DELIVERY_LABEL[d.status]}
+                </span>
+              </div>
+              {meta && <p className={styles.deliveryMeta}>{meta}</p>}
+              {d.error && d.status !== "sent" && <p className={styles.deliveryError}>{d.error}</p>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function AlertInspector({
+  alert,
+  noChannel,
+  settings,
+}: {
+  alert: Alert;
+  noChannel: boolean;
+  settings: string;
+}) {
   const { decision } = alert;
   const state = getAlertState(alert);
 
@@ -251,9 +385,9 @@ function AlertInspector({ alert }: { alert: Alert }) {
           ) : decision ? (
             <>
               <span
-                className={`${styles.badge} ${decision.deliver ? styles.delivered : styles.skipped}`}
+                className={`${styles.badge} ${decision.deliver ? styles.approved : styles.skipped}`}
               >
-                {decision.deliver ? "Delivered" : "Skipped"}
+                {decision.deliver ? "Approved" : "Skipped"}
               </span>
               <span className={`${styles.badge} ${styles[decision.urgency]}`}>
                 {URGENCY_LABEL[decision.urgency] ?? decision.urgency} urgency
@@ -319,7 +453,8 @@ function AlertInspector({ alert }: { alert: Alert }) {
           <div className={styles.meterTrack} aria-hidden="true">
             <div
               className={
-                decision.deliver ? `${styles.meterFill} ${styles.meterFillDelivered}` : styles.meterFill
+                decision.deliver                 ? `${styles.meterFill} ${styles.meterFillApproved}`
+                : styles.meterFill
               }
               style={{ width: `${Math.min(100, Math.max(0, decision.score))}%` }}
             />
@@ -330,6 +465,10 @@ function AlertInspector({ alert }: { alert: Alert }) {
             <p className={styles.reason}>{decision.reason}</p>
           </div>
         </div>
+      )}
+
+      {state === "approved" && (
+        <DeliveryDetails alert={alert} noChannel={noChannel} settings={settings} />
       )}
 
       {state === "failed" && (

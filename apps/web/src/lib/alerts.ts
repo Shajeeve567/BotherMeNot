@@ -1,5 +1,17 @@
 import type { EvaluationResult, SignalView } from "@bother-me-not/contracts";
+import type { DeliveryStatus } from "./notifications";
 import { api } from "./api";
+
+export interface AlertDelivery {
+  id: string;
+  status: DeliveryStatus;
+  attempts: number;
+  error: string | null;
+  sentAt: string | null;
+  channelType: string;
+  channelLabel: string | null;
+  channelRemoved: boolean;
+}
 
 /** One GitHub event and what the engine decided about it, as `GET /signals` returns it. */
 export interface Alert {
@@ -17,6 +29,7 @@ export interface Alert {
   decision: EvaluationResult | null;
   /** Fixed, user-safe text; only set on failed alerts. */
   error: string | null;
+  deliveries: AlertDelivery[];
 }
 
 export interface AlertsPage {
