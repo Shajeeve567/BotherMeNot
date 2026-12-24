@@ -13,6 +13,12 @@ export const aiOutputSchema = z.object({
 export const evaluationResultSchema = aiOutputSchema.extend({
     evaluator: z.enum(["ai", "rules"]),
     model: z.string().optional(),
+    rule: z
+        .object({
+            id: z.string().nullable(),
+            name: z.string(),
+        })
+        .optional(),
 });
 
 export type AIOutput = z.infer<typeof aiOutputSchema>;

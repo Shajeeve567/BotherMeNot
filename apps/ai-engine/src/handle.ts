@@ -1,6 +1,20 @@
 import { Job, UnrecoverableError } from "bullmq";
-import { evaluationResultSchema, type EvaluationResult, type ProcessSignalJobData } from "@bother-me-not/contracts";
-import { signalsRepo, projectsRepo, aiModelConfigsRepo, projectContextRepo, type ProjectRow, type SignalRow } from "@bother-me-not/db";
+import {
+  evaluateRules,
+  evaluationResultSchema,
+  parseStoredRule,
+  type EvaluationResult,
+  type ProcessSignalJobData,
+} from "@bother-me-not/contracts";
+import {
+  signalsRepo,
+  projectsRepo,
+  projectRulesRepo,
+  aiModelConfigsRepo,
+  projectContextRepo,
+  type ProjectRow,
+  type SignalRow,
+} from "@bother-me-not/db";
 import { buildInstructions } from "./buildInstructions.js";
 import { formatSignal } from "./formatSignal.js";
 import { describeProviderFailure, isPermanentProviderError } from "./providerErrors.js";
@@ -21,23 +35,36 @@ export async function handleSignal(job: Job<ProcessSignalJobData>): Promise<void
 
   await signalsRepo.updateStatus(signal.id, "processing");
 
-  // A retry after the AI already answered reuses that answer: no second bill, no changed mind.
+  // A retry after a decision was saved reuses it: no second bill, no changed mind.
   const saved = evaluationResultSchema.safeParse(signal.formatted);
-  const decision = saved.success ? saved.data : await evaluate(signal, project, learned?.context);
-  if (!saved.success) await signalsRepo.updateFormatted(signal.id, decision);
+  let decision: EvaluationResult;
+  if (saved.success) {
+    decision = saved.data;
+  } else {
+    const ruleRows = await projectRulesRepo.findByProjectId(project.id);
+    const ruleDecision = evaluateRules(
+      { type: signal.type, payload: signal.payload },
+      ruleRows.map(parseStoredRule),
+    );
+    decision = ruleDecision ?? (await evaluate(signal, project, learned?.context));
+    await signalsRepo.updateFormatted(signal.id, decision);
+  }
 
   // Outside evaluate's catch, so a queue or database problem is never blamed on the AI provider.
   const queued = await queueDeliveries(signal, decision);
 
-  try {
-    await updateLearnedContext({ project, signal, decision, existing: learned?.context });
-  } catch (err) {
-    console.error(`[ai-engine] context update failed for signal ${signal.id}`, err);
+  if (decision.evaluator === "ai") {
+    try {
+      await updateLearnedContext({ project, signal, decision, existing: learned?.context });
+    } catch (err) {
+      console.error(`[ai-engine] context update failed for signal ${signal.id}`, err);
+    }
   }
 
   await signalsRepo.updateStatus(signal.id, "processed");
+  const source = decision.rule ? `rule=${decision.rule.name}` : `model=${decision.model}`;
   console.log(
-    `[ai-engine] signal ${signal.id}: deliver=${decision.deliver} urgency=${decision.urgency} model=${decision.model} queued=${queued}`
+    `[ai-engine] signal ${signal.id}: deliver=${decision.deliver} urgency=${decision.urgency} evaluator=${decision.evaluator} ${source} queued=${queued}`
   );
 }
 

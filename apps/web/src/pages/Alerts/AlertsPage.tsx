@@ -252,7 +252,16 @@ export function AlertsPage() {
                       </span>
                       <span className={styles.rowAside}>
                         {alert.decision ? (
-                          <span className={styles.rowScore}>{alert.decision.score}</span>
+                          alert.decision.evaluator === "rules" ? (
+                            <span
+                              className={styles.rowRule}
+                              title={alert.decision.rule ? `Matched rule: ${alert.decision.rule.name}` : "Decided by a rule"}
+                            >
+                              Rule
+                            </span>
+                          ) : (
+                            <span className={styles.rowScore}>{alert.decision.score}</span>
+                          )
                         ) : (
                           <span className={styles.rowState}>
                             {state === "failed" ? "Err" : "…"}
@@ -442,23 +451,35 @@ function AlertInspector({
 
       {decision && (
         <div className={styles.decision}>
-          <div className={styles.scoreRow}>
-            <span className={styles.scoreLabel}>
-              {decision.evaluator === "ai" ? (decision.model ?? "AI engine") : "Rules"}
-            </span>
-            <span className={styles.scoreValue}>
-              Score <strong>{decision.score}</strong>/100
-            </span>
-          </div>
-          <div className={styles.meterTrack} aria-hidden="true">
-            <div
-              className={
-                decision.deliver                 ? `${styles.meterFill} ${styles.meterFillApproved}`
-                : styles.meterFill
-              }
-              style={{ width: `${Math.min(100, Math.max(0, decision.score))}%` }}
-            />
-          </div>
+          {decision.evaluator === "rules" ? (
+            <div className={styles.matchedRule}>
+              <span className={styles.scoreLabel}>
+                {decision.rule?.id === null ? "Built-in rule" : "Matched rule"}
+              </span>
+              <strong className={styles.matchedRuleName}>
+                {decision.rule?.name ?? "Rules"}
+              </strong>
+            </div>
+          ) : (
+            <>
+              <div className={styles.scoreRow}>
+                <span className={styles.scoreLabel}>{decision.model ?? "AI engine"}</span>
+                <span className={styles.scoreValue}>
+                  Score <strong>{decision.score}</strong>/100
+                </span>
+              </div>
+              <div className={styles.meterTrack} aria-hidden="true">
+                <div
+                  className={
+                    decision.deliver
+                      ? `${styles.meterFill} ${styles.meterFillApproved}`
+                      : styles.meterFill
+                  }
+                  style={{ width: `${Math.min(100, Math.max(0, decision.score))}%` }}
+                />
+              </div>
+            </>
+          )}
 
           <div className={styles.decisionCopy}>
             <p className={styles.summary}>{decision.summary}</p>

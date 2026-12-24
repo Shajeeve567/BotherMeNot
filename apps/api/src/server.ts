@@ -11,6 +11,7 @@ import { registerSignalRoutes } from "./routes/projects/signals.routes.js";
 import { registerNotificationChannelRoutes } from "./routes/projects/notification.routes.js";
 import { registerDeliveryRoutes } from "./routes/projects/deliveries.routes.js";
 import { registerProjectContextRoutes } from "./routes/projects/context.routes.js";
+import { registerRuleRoutes } from "./routes/projects/rules.routes.js";
 import { registerGithubAppSetupRoute } from "./routes/github-app/setup.routes.js";
 import { registerGithubAppWebhookRoute } from "./routes/github-app/webhook.routes.js";
 
@@ -35,6 +36,7 @@ async function main() {
   await registerNotificationChannelRoutes(app);
   await registerDeliveryRoutes(app);
   await registerProjectContextRoutes(app);
+  await registerRuleRoutes(app);
   await registerGithubAppSetupRoute(app);
   await registerGithubAppWebhookRoute(app);
 

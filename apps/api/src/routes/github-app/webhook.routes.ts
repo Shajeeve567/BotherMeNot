@@ -3,7 +3,7 @@ import { verifyGithubSignature } from "../signals/verify-signature.js";
 import { normalizeGithubPayload } from "../signals/normalize-github.js";
 import { sourceConnectionsRepo, signalsRepo } from "@bother-me-not/db";
 import { config } from "../../config.js";
-import { enqueueAiProcessing, enqueueSignalProcessing, routeSignal } from "../signals/enqueue.js";
+import { enqueueAiProcessing } from "../signals/enqueue.js";
 
 
 export async function registerGithubAppWebhookRoute(app: FastifyInstance): Promise<void> {
@@ -76,9 +76,7 @@ export async function registerGithubAppWebhookRoute(app: FastifyInstance): Promi
     });
 
     if (!duplicate) {
-      const path = routeSignal(signal.type);
-      if (path === "ai") await enqueueAiProcessing(signal.id);
-      else await enqueueSignalProcessing(signal.id);
+      await enqueueAiProcessing(signal.id);
     }
 
     return reply.code(200).send({ received: true, signalId: signal.id, duplicate });

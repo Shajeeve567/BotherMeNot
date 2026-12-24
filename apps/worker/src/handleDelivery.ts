@@ -30,7 +30,7 @@ export async function handleDelivery(job: Job<ProcessNotificationJobData>): Prom
 
     const signal = await signalsRepo.findById(delivery.signalId);
     const decision = evaluationResultSchema.safeParse(signal?.formatted);
-    if (!signal || !decision.success) return fail("No AI decision to send");
+    if (!signal || !decision.success) return fail("No decision to send");
 
     await deliveriesRepo.incrementAttempts(deliveryId);
     const alert = buildAlert(

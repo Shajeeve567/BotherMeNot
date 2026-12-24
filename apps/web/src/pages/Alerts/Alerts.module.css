@@ -239,6 +239,20 @@
   color: var(--signal);
 }
 
+.rowRule {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mint-200);
+}
+
+.rowActive .rowRule {
+  color: var(--signal);
+}
+
 .rowTime {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -399,6 +413,25 @@
   gap: 12px;
   padding-top: 16px;
   border-top: 1px solid var(--paper-rule);
+}
+
+.matchedRule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--paper-rule-soft);
+  background: var(--paper-inset);
+}
+
+.matchedRuleName {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .scoreRow {

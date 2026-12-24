@@ -10,6 +10,17 @@ export {
   type NewProjectContextRow,
 } from "./schema.js";
 export {
+  projectRules,
+  type ProjectRuleAction,
+  type ProjectRuleUrgency,
+  type ProjectRuleRow,
+  type NewProjectRuleRow,
+} from "./schema.js";
+export {
+  projectRulesRepo,
+  type SaveProjectRuleInput,
+} from "./repos/projectRules.js";
+export {
   notificationChannels,
   type NotificationChannelRow,
   type NewNotificationChannelRow,

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, uuid, text, jsonb, timestamp, integer, index, unique, check } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, jsonb, timestamp, integer, index, unique, check, boolean } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -110,6 +110,38 @@ export const projectContext = pgTable(
 
 export type ProjectContextRow = typeof projectContext.$inferSelect;
 export type NewProjectContextRow = typeof projectContext.$inferInsert;
+
+export type ProjectRuleAction = "skip" | "deliver";
+export type ProjectRuleUrgency = "low" | "medium" | "high";
+
+// Deterministic rules that run before the AI. Order is position ascending.
+export const projectRules = pgTable(
+  "project_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    position: integer("position").notNull(),
+    conditions: jsonb("conditions").notNull(),
+    action: text("action").$type<ProjectRuleAction>().notNull(),
+    urgency: text("urgency").$type<ProjectRuleUrgency>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    projectPositionIdx: index("project_rules_project_position_idx").on(table.projectId, table.position),
+    actionCheck: check(
+      "project_rules_action_check",
+      sql`(${table.action} = 'skip' AND ${table.urgency} IS NULL) OR (${table.action} = 'deliver' AND ${table.urgency} IN ('low', 'medium', 'high'))`
+    ),
+  })
+);
+
+export type ProjectRuleRow = typeof projectRules.$inferSelect;
+export type NewProjectRuleRow = typeof projectRules.$inferInsert;
 
 // Where a project's alerts are sent. One channel per type per project for now.
 export const notificationChannels = pgTable(

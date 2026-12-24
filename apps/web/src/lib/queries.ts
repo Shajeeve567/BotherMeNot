@@ -1,4 +1,6 @@
 import type {
+  PreviewRulesBody,
+  SaveRulesBody,
   SignalView,
   UpdateProjectBody,
   UpsertAiConfigBody,
@@ -10,6 +12,7 @@ import { alertsApi } from "./alerts";
 import { projectContextApi, type ProjectContext } from "./context";
 import { channelsApi, deliveriesApi, type NotificationChannel } from "./notifications";
 import { projectsApi, type Project, type RepoConnection } from "./projects";
+import { rulesApi, type RulesPreview, type SavedRule } from "./rules";
 
 /**
  * Hierarchical keys: invalidating ["projects"] also refreshes every project and its
@@ -25,6 +28,7 @@ export const keys = {
   context: (id: string) => ["projects", id, "context"] as const,
   channels: (id: string) => ["projects", id, "channels"] as const,
   deliveries: (id: string) => ["projects", id, "deliveries"] as const,
+  rules: (id: string) => ["projects", id, "rules"] as const,
 };
 
 // ── Projects ──────────────────────────────────────────────────────────────
@@ -200,6 +204,30 @@ export function useRemoveAiConfig(projectId: string) {
   return useMutation({
     mutationFn: () => aiConfigApi.remove(projectId),
     onSuccess: () => qc.setQueryData<AiConfig | null>(keys.aiConfig(projectId), null),
+  });
+}
+
+// ── Rules ────────────────────────────────────────────────────────────────
+
+export function useRules(projectId: string) {
+  return useQuery({
+    queryKey: keys.rules(projectId),
+    queryFn: ({ signal }) => rulesApi.list(projectId, signal),
+    staleTime: 60_000,
+  });
+}
+
+export function useSaveRules(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SaveRulesBody) => rulesApi.save(projectId, body),
+    onSuccess: (data) => qc.setQueryData<{ rules: SavedRule[] }>(keys.rules(projectId), data),
+  });
+}
+
+export function usePreviewRules(projectId: string) {
+  return useMutation({
+    mutationFn: (body: PreviewRulesBody): Promise<RulesPreview> => rulesApi.preview(projectId, body),
   });
 }
 

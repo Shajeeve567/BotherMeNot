@@ -71,6 +71,13 @@
       "when": 1797689049942,
       "tag": "0009_hard_morph",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798106233173,
+      "tag": "0010_classy_mockingbird",
+      "breakpoints": true
     }
   ]
 }

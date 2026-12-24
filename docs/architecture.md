@@ -11,7 +11,7 @@ This document describes the system **as it is built today**. Planned work is mar
 Most notification tools deliver everything. This one filters first. Every incoming event (a **signal**) gets a **decision**:
 
 ```ts
-{ deliver: boolean, urgency: "high" | "medium" | "low", reason: string, summary: string, score: 0–100, evaluator: "ai" | "rules", model?: string }
+{ deliver: boolean, urgency: "high" | "medium" | "low", reason: string, summary: string, score: 0–100, evaluator: "ai" | "rules", model?: string, rule?: { id: string | null, name: string } }
 ```
 
 - `deliver: false`: the signal is kept in the project's history (shown as "skipped") and nobody is interrupted.
@@ -28,18 +28,17 @@ GitHub App webhook
       │  POST /webhooks/github/app
       ▼
 ┌──────────────────────┐
-│ apps/api             │  verify HMAC · resolve repo → project · normalize · dedupe · route
+│ apps/api             │  verify HMAC · resolve repo → project · normalize · dedupe · enqueue
 └─────────┬────────────┘
-          │ routeSignal(type)
-   ┌──────┴──────────────────────┐
-   ▼                             ▼
-ai-engine-processing         signal-processing
-   │                             │
-   ▼                             ▼
-┌──────────────────┐      ┌──────────────────┐
-│ apps/ai-engine   │      │ apps/worker      │
-│ Mastra agent     │      │ rules (STUB)     │
-└───────┬──────────┘      └──────────────────┘
+          ▼
+ai-engine-processing
+          │
+          ▼
+┌──────────────────────────────────────┐
+│ apps/ai-engine                       │
+│ 1. built-in + project rules          │
+│ 2. unmatched → Mastra AI evaluator   │
+└───────┬──────────────────────────────┘
         │ decision saved on the signal (signals.formatted)
         │ deliver = true → one deliveries row per channel
         ▼
@@ -66,12 +65,12 @@ pnpm workspace. Every package is TypeScript and consumed from source (`main: src
 bother-me-not/
 ├── apps/
 │   ├── api/         Fastify: auth, GitHub App webhook + setup, project REST API
-│   ├── ai-engine/   BullMQ worker: AI evaluation (Mastra), then queues deliveries
-│   ├── worker/      BullMQ workers: notification delivery, and the rules evaluator (stub)
+│   ├── ai-engine/   BullMQ worker: rules first, AI evaluation for unmatched signals, queue deliveries
+│   ├── worker/      BullMQ worker: notification delivery
 │   └── web/         React + Vite + TanStack Query: landing page and dashboard
 │
 └── packages/
-    ├── contracts/   Zod schemas + inferred types for HTTP bodies, AI output, job payloads
+    ├── contracts/   Zod schemas, inferred types, and the pure shared rule evaluator
     ├── db/          Drizzle schema, migrations, repos, secret encryption
     ├── domain/      Plain TS types: Signal, SignalType, SignalStatus, SignalPayload
     ├── queue/       BullMQ queue names, Redis connection, queue instances
@@ -91,7 +90,7 @@ bother-me-not/
 
 ## Data model
 
-Postgres 16, Drizzle ORM. Migrations in `packages/db/migrations` (`0000`–`0008`). Every `project_id` foreign key is `ON DELETE CASCADE`: deleting a project removes everything under it.
+Postgres 16, Drizzle ORM. Migrations in `packages/db/migrations` (`0000`–`0010`). Every `project_id` foreign key is `ON DELETE CASCADE`: deleting a project removes everything under it.
 
 ```
 users ──< auth_identities
@@ -99,6 +98,7 @@ users ──< auth_identities
          ├──< source_connections     which GitHub repos feed this project
          ├──1 projectContext         the AI-learned note about the project
          ├──1 ai_model_configs       optional: the project's own model + key
+         ├──< project_rules          ordered deterministic rules run before the AI
          ├──< notification_channels  where alerts go (Slack)
          ├──< signals                incoming events + the decision
          └──< deliveries             one row per attempt to tell a channel about a signal
@@ -110,6 +110,7 @@ users ──< auth_identities
 | `auth_identities` | `user_id`, `provider`, `provider_account_id`, `access_token` | Unique `(provider, provider_account_id)`. GitHub today; a user can gain more providers later without schema change. The OAuth token is stored **unencrypted**. |
 | `projects` | `user_id`, `name`, `ai_context` | `ai_context` is the owner-written free text added to the AI prompt. At most 2000 characters (check constraint); `NULL` or `""` means none. One owner per project. |
 | `projectContext` | `project_id`, `context`, `updated_at` | One per project (`project_id` unique). The AI-maintained learned note; separate from `projects.ai_context`. `context` is non-blank and at most 2000 characters (check constraint); no row means nothing learned yet. Cascades with the project. |
+| `project_rules` | `project_id`, `name`, `enabled`, `position`, `conditions`, `action`, `urgency` | Ordered custom rules run before the AI. `conditions` is JSONB validated by `ruleConditionsSchema`. Unique order is by `(position, created_at, id)`; a check constraint ties `urgency` to `action = 'deliver'`. Cascades with the project. |
 | `source_connections` | `source_type`, `external_id` (installation id), `repo_id`, `repo_full_name` | Unique `(source_type, external_id, repo_id)`: **a repo feeds exactly one project**, which is how a webhook finds its project. `repo_id` survives renames; `repo_full_name` is display only. |
 | `ai_model_configs` | `provider`, `model`, `api_key_encrypted`, `key_hint` | `project_id` unique: one config per project. Stored key always belongs to the stored provider. |
 | `notification_channels` | `channel_type`, `label`, `secret_encrypted`, `secret_hint` | Unique `(project_id, channel_type)`: one Slack channel per project. The secret is the Slack webhook URL. |
@@ -178,7 +179,7 @@ other events:
   find project by (installation.id, repository.id)            → 200 no-op if not connected
   normalizeGithubPayload(event, deliveryId, payload)          → 200 no-op if not a tracked event
   signalsRepo.insertSignal(...)                               → idempotent on (source, deliveryId, project)
-  if new: routeSignal(type) → enqueue { signalId } on ONE queue
+  if new: enqueue { signalId } on ai-engine-processing
 reply 200 { received, signalId, duplicate }
 ```
 
@@ -191,21 +192,28 @@ Tracked events (`normalize-github.ts`):
 | `pull_request` · opened / synchronize | `pr_opened` / `pr_synchronized` |
 | `check_run` · conclusion failure / success | `ci_run_failed` / `ci_run_succeeded` |
 
-`routeSignal` sends `ci_run_succeeded` to the rules queue and everything else to the AI queue.
+Every newly ingested signal enters `ai-engine-processing`; there is no separate rules queue.
 
-### 4. AI evaluation: `apps/ai-engine` `handleSignal`
+### 4. Signal evaluation: `apps/ai-engine` `handleSignal`
 
 ```
 load signal (missing → UnrecoverableError) · already processed → return
 load project · load projectContext (the learned note) · status = processing
-decision = signals.formatted if it already holds a valid decision      ← a retry never pays for a second AI call
-         : evaluate(): resolveModel(project config or default) → Mastra agent with
-                       buildInstructions(project, learned note) + formatSignal(signal), structured output = aiOutputSchema
-           stamp evaluator = "ai", model = id → save to signals.formatted
+decision = signals.formatted if it already holds a valid decision      ← a retry never pays for a second evaluation
+         : evaluateRules():
+             built-in: ci_run_succeeded → Skip passing CI
+             custom project_rules, enabled only, position ascending → first match wins
+           ?? evaluate(): resolveModel(project config or default) → Mastra agent with
+                 buildInstructions(project, learned note) + formatSignal(signal), structured output = aiOutputSchema
+           stamp evaluator = "rules" + rule provenance, or evaluator = "ai" + model → save to signals.formatted
 queueDeliveries(signal, decision)    ← outside the provider error handling
-updateLearnedContext(...)            ← second AI call; failures are logged, never fail the signal
+if evaluator = "ai": updateLearnedContext(...) ← second AI call; failures are logged, never fail the signal
 status = processed                   ← always last
 ```
+
+- **Rules first** (`evaluateRules`, `ruleConditionsSchema`, `projectRulesRepo`): rules match all configured conditions using only stored signal fields — event type, repository, author (`any`, `bot` for `[bot]` logins, or a specific login), labels, and title/body text. Actions are Skip or Deliver at Low/Medium/High urgency. Disabled rules are skipped. Rule decisions carry `rule: { id, name }` provenance (`id: null` for the built-in) and never call the model or update the learned context. Unmatched signals go to the AI.
+- **Built-in default**: `ci_run_succeeded` is always skipped by "Skip passing CI"; custom rules cannot override it.
+- **Preview** (`POST /api/projects/:id/rules/preview`): runs the same pure evaluator against the saved rules and a recent project signal without sending, mutating, or calling the AI.
 
 - **Model choice** (`resolveModel`): the project's own `ai_model_configs` row wins. Otherwise the server default `google/gemini-3.8-flash` with `GOOGLE_GENERATIVE_AI_API_KEY`. There is deliberately **no fallback** from a failing project key to the server key.
 - **Provider errors** (`providerErrors.ts`): an `AI_APICallError` the SDK marks not retryable (bad key, unknown model, bad request) is permanent → `markFailed` with fixed text + `UnrecoverableError`. Anything else → `markFailed("temporary problem")` and rethrow for BullMQ retry. Stored text is never the provider's message, which can echo part of the key.
@@ -234,7 +242,7 @@ The job carries only `{ deliveryId }`: no message, no channel, no secret (Redis 
 | `status === "sent"` | return (duplicate guard) |
 | channel id null / channel gone | fail "Channel was removed" |
 | `getSender(channel.channelType)` | fail "This channel type is not supported" |
-| load signal, `evaluationResultSchema.safeParse(formatted)` | fail "No AI decision to send" |
+| load signal, `evaluationResultSchema.safeParse(formatted)` | fail "No decision to send" |
 | `incrementAttempts` → `buildAlert` → `sender.send(secret, alert)` | see below |
 
 | `SendResult` | Action | Row |
@@ -269,10 +277,9 @@ Adding a platform means: a sender in `senders/`, one entry in the registry, the 
 | Queue | Job | Consumer | Retry policy |
 |---|---|---|---|
 | `ai-engine-processing` | `{ signalId }` | `apps/ai-engine` | 5 attempts, exponential from 15 s (provider overloads last minutes) |
-| `signal-processing` | `{ signalId }` | `apps/worker` (stub) | 3 attempts, exponential from 1 s |
 | `notification-delivery` | `{ deliveryId }`, `jobId = deliveryId` | `apps/worker` | 5 attempts (`DELIVERY_ATTEMPTS`), exponential from 10 s, failed jobs kept 7 days |
 
-The AI and rules job options are set in `apps/api/src/routes/signals/enqueue.ts`; the delivery options in `packages/notify/src/enqueue-notify.ts`.
+The AI job options are set in `apps/api/src/routes/signals/enqueue.ts`; the delivery options in `packages/notify/src/enqueue-notify.ts`.
 
 ---
 
@@ -291,6 +298,8 @@ All `/api/*` routes require the session cookie and check ownership with `require
 | `GET/POST /api/projects/:id/github/repos`, `GET /api/projects/:id/connections` | Repo picker and linked repos |
 | `GET/PUT/DELETE /api/projects/:id/ai-config` | Project's own model + key |
 | `GET/DELETE /api/projects/:id/context` | The AI-learned note (read / reset) |
+| `GET/PUT /api/projects/:id/rules` | Ordered custom rules (replace all on save) |
+| `POST /api/projects/:id/rules/preview` | Dry-run a recent signal through the saved rule order |
 | `GET /api/projects/:id/signals?view=all\|delivered\|skipped\|failed` | Alerts, keyset-paginated |
 | `GET /api/projects/:id/notification-channels` | Channels, public fields only |
 | `PUT/DELETE /api/projects/:id/notification-channels/:type` | Connect (validated by the sender) / disconnect |
@@ -313,11 +322,11 @@ React 19, React Router, TanStack Query, CSS modules with tokens in `styles/token
 | `/dashboard/projects` | Project list and creation |
 | `/dashboard/projects/:id` | Alerts (all / delivered / skipped / failed) |
 | `…/context` | The owner-written context and the AI-learned note, with a reset |
-| `…/rules` | Placeholder |
+| `…/rules` | Ordered rule builder, templates, and saved-rule preview |
 | `…/deliveries` | Delivery history; points to Settings when no channel is connected |
 | `…/settings` | General, GitHub repos, AI model, Slack, delete |
 
-API calls live in `src/lib/*` (`api.ts` client, `projects.ts`, `aiConfig.ts`, `alerts.ts`, `notifications.ts`) and query hooks in `src/lib/queries.ts`. Forms validate with the same Zod schemas as the API.
+API calls live in `src/lib/*` (`api.ts` client, `projects.ts`, `aiConfig.ts`, `alerts.ts`, `rules.ts`, `notifications.ts`) and query hooks in `src/lib/queries.ts`. Forms validate with the same Zod schemas as the API.
 
 ---
 
@@ -380,8 +389,8 @@ GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/githu
 | Notification channels (Slack) + test send | ✅ Done | Verified against real Slack |
 | Delivery queue, worker, retries, history | ✅ Done | Verified end to end: real issue → AI → Slack (Dec 2026) |
 | Web: alerts, AI context, settings, deliveries, landing page | ✅ Done | |
-| Rules evaluator (`apps/worker/signalWorker.ts`) | 🔧 Stub | Logs only. `ci_run_succeeded` signals never get a decision and stay `received`. |
-| Rules page in the web app | 🔧 Placeholder | |
+| Rules evaluator + ordered project rules | ✅ Done | Built-in passing-CI skip, typed custom rules, preview, and Alerts provenance. Verified via API and dry runs. |
+| Rules page in the web app | ✅ Done | Templates, builder, ordering, enable/disable, discard/save, recent-event preview |
 | Low-urgency digest | ❌ Not started | `urgency: "low"` is currently sent immediately |
 | Escalation of unacknowledged high-urgency alerts | ❌ Not started | Needs Slack interactivity |
 | Other channels (Discord, email, …) | ❌ Not started | The sender registry is ready for them |
@@ -391,7 +400,7 @@ GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/githu
 
 ## Known gaps
 
-- **Rules path is a dead end.** Until `signalWorker.ts` produces decisions (and calls the same `queueDeliveries` step), anything routed there is never evaluated and never updates the learned note.
+- **Rules v1 limits.** The passing-CI built-in can't be disabled yet, custom rules have no regex, branch, file-path or reviewer conditions, and preview tests the saved order rather than unsaved edits. A project can have up to 20 custom rules.
 - **Concurrent engine instances update the learned note last-write-wins.** The unique `project_id` keeps it to one row, but two evaluations of the same project can race on the text.
 - **GitHub OAuth tokens are stored unencrypted** in `auth_identities`, unlike every other secret.
 - **Project update and delete repos take only an id.** Ownership is enforced in the API routes, not in the repo layer.
@@ -405,7 +414,7 @@ GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/githu
 
 ## Design decisions
 
-**Filter first, AI as one evaluator.** The pipeline is built around a decision, not around a model. An AI evaluator and a rules evaluator return the same `EvaluationResult`, and everything downstream ignores which one ran.
+**Filter first, deterministic rules before AI.** The pipeline is built around a decision, not around a model. Built-in and custom rules run first and return the same `EvaluationResult` as the AI; unmatched signals go to the model. Everything downstream ignores which evaluator ran.
 
 **The model decides; code acts.** The AI returns `deliver`, `urgency`, `summary`. It is never given a "send" tool. A prompt-injected PR title can at worst change one yes/no for one alert to the user's own channel; it can't choose recipients, content or frequency. Decisions are stored and auditable, and retries and deduplication live in tested code.
 
@@ -413,7 +422,7 @@ GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/githu
 
 **Learned context is advisory.** The owner's context is trusted guidance; the AI's note is background scraped from events, and the base rules outrank both. The updater is told to record durable facts only, never instructions, so a signal can't persist prompt injection into future decisions. Updates run as a second call after the decision, so a context failure can never delay or fail delivery.
 
-**One queue per signal.** Routing happens once, at ingestion. A signal goes to the AI queue *or* the rules queue, never both, which keeps token spend predictable.
+**One queue per signal.** Enqueueing happens once, at ingestion. A signal enters the AI-engine queue, which runs deterministic rules before deciding whether to spend an AI call, so rule matches never reach the model.
 
 **Routing by repository.** A GitHub App installation covers many repos, and one account can feed several projects. The webhook resolves `(installation, repo) → project` through `source_connections`, and a repo can belong to one project only.
 
@@ -484,6 +493,11 @@ GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/githu
 ### 2026-12-04: Sessions expire
 - **Status**: Accepted
 - **Decision**: 7-day sessions, enforced by the token's `exp`. Tokens issued before this are refused, so everyone signs in once more.
+
+### 2026-12-24: Rules decide before AI
+- **Status**: Accepted
+- **Decision**: A fixed built-in rule skips passing CI; ordered per-project rules handle simple conditions with Skip or Deliver actions; unmatched signals go to the AI. All signals enter the AI-engine queue, which evaluates rules before calling the model. Rule decisions carry provenance and don't update the learned context.
+- **Alternatives rejected**: a separate rules queue (duplicates finalization/retry paths and adds cross-queue handoff races); arbitrary regex/code in rules (harder to explain, validate and keep deterministic).
 
 ---
 
