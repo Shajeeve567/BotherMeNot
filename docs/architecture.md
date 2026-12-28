@@ -371,6 +371,7 @@ Present in `.env` but **not read by any code**: `GITHUB_WEBHOOK_SECRET` (the old
 docker compose up -d     # postgres:16 on 5435, redis:7 on 6379
 pnpm db:migrate
 pnpm dev                 # every app and package in watch mode
+pnpm test                # Vitest unit tests; no database or Redis needed
 ```
 
 GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/github/app`, e.g. an ngrok tunnel set as the GitHub App's webhook URL. Slack needs an incoming webhook URL, saved in a project's Settings.
@@ -394,13 +395,14 @@ GitHub webhooks need a public URL to reach `http://localhost:3000/webhooks/githu
 | Low-urgency digest | ❌ Not started | `urgency: "low"` is currently sent immediately |
 | Escalation of unacknowledged high-urgency alerts | ❌ Not started | Needs Slack interactivity |
 | Other channels (Discord, email, …) | ❌ Not started | The sender registry is ready for them |
-| Automated tests | ❌ None | No test runner in any package |
+| Automated tests | ✅ Done | `pnpm test` (Vitest): rule validation and evaluator, Rules API routes with mocked repositories, AI fallback/context scheduling, and the Rules query cache. No automated database or browser suite yet. |
 
 ---
 
 ## Known gaps
 
 - **Rules v1 limits.** The passing-CI built-in can't be disabled yet, custom rules have no regex, branch, file-path or reviewer conditions, and preview tests the saved order rather than unsaved edits. A project can have up to 20 custom rules.
+- **Automated coverage is unit-level.** Rules, API, AI-engine and web cache paths are covered with mocked repositories and network calls; real Postgres/Redis/queues and browser flows are still verified manually.
 - **Concurrent engine instances update the learned note last-write-wins.** The unique `project_id` keeps it to one row, but two evaluations of the same project can race on the text.
 - **GitHub OAuth tokens are stored unencrypted** in `auth_identities`, unlike every other secret.
 - **Project update and delete repos take only an id.** Ownership is enforced in the API routes, not in the repo layer.

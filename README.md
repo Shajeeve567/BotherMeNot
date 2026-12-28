@@ -6,12 +6,12 @@
 
 **See what's important.** Bother Me Not is a developer notification filter that sits between GitHub and Slack. Every event is judged on its own, and only the ones worth an interruption reach you.
 
-Most notification tools deliver everything and leave the filtering to you. Bother Me Not filters first: a CI run that passed, a bot comment, or a label change is dropped quietly, while a review request or a failing build on your branch gets through.
+Most notification tools deliver everything and leave the filtering to you. Bother Me Not filters first: a CI run that passed, a bot comment, or a routine issue update is dropped quietly, while a review request or a failing build on your branch gets through.
 
 ## How it works
 
 1. **Connect GitHub.** Install the GitHub App on the repositories you care about. Pull request comments, reviews, CI runs and issue updates flow in as webhooks.
-2. **Judge each event.** Every event is evaluated on its own: is it about you, is it blocking, has it changed state? The evaluator returns a decision with `deliver`, `urgency`, a `reason`, a one-line `summary` and a `score` from 0 to 100.
+2. **Judge each event.** Every event is evaluated on its own. Deterministic project rules run first, including a built-in skip for passing CI; if no rule matches, the AI evaluates the event. The result is a decision with `deliver`, `urgency`, a `reason`, a one-line `summary` and a `score` from 0 to 100.
 3. **Ping only what matters.** Events the evaluator approves are delivered to your Slack channel. Everything else stays in the project's alert history, so you can always see what was skipped and why.
 
 ### The pipeline
@@ -19,20 +19,16 @@ Most notification tools deliver everything and leave the filtering to you. Bothe
 ```mermaid
 flowchart LR
   GH[GitHub App webhook] --> API[API<br/>verify, normalise, dedupe]
-  API --> R{Route by<br/>event type}
-  R -->|needs judgement| AIQ[(AI queue)]
-  R -->|deterministic| RQ[(Rules queue)]
-  AIQ --> AI[AI engine<br/>Mastra + your model]
-  RQ --> RW[Rules worker]
-  AI --> D[Decision<br/>deliver / urgency / reason / summary]
-  RW --> D
+  API --> Q[(ai-engine-processing)]
+  Q --> E[AI engine<br/>rules first, then AI<br/>for unmatched signals]
+  E --> D[Decision<br/>deliver / urgency / reason / summary]
   D --> DB[(Postgres)]
-  D -->|deliver = true| NQ[(Notify queue)]
+  D -->|deliver = true| NQ[(notification-delivery)]
   NQ --> N[Notifier] --> S[Slack]
   DB --> UI[Dashboard]
 ```
 
-- **One decision contract.** The AI engine and the rules worker return the same shape, so everything downstream (storage, delivery, the dashboard) is identical whichever one ran.
+- **One decision contract.** The rule evaluator and the AI engine return the same shape, so everything downstream (storage, delivery, the dashboard) is identical whichever one ran.
 - **Bring your own model.** Each project can store its own AI provider key (Google, Anthropic or OpenAI). Keys are encrypted at rest with AES-256-GCM, are write-only, and only the last four characters are ever shown.
 - **Reliable by design.** Jobs run on BullMQ with retries and exponential backoff. Webhooks are verified by HMAC signature and duplicate deliveries are ignored.
 
@@ -90,11 +86,11 @@ Each page sits on a grainy green background with soft blobs, inside a frosted wo
 ```
 apps/
   api/         webhooks, auth, projects, alerts
-  ai-engine/   evaluates events with an AI model
-  worker/      rules evaluation and delivery
+  ai-engine/   rules evaluation, AI fallback, delivery queueing
+  worker/      notification delivery
   web/         the dashboard
 packages/
-  contracts/   Zod schemas shared by api and web
+  contracts/   Zod schemas and deterministic rules evaluator shared by api, ai-engine and web
   db/          schema, migrations, repositories, encryption
   domain/      event normalisation
   queue/       BullMQ queues and enqueue helpers
@@ -112,6 +108,7 @@ docker compose up -d          # Postgres on :5435, Redis on :6379
 cp .env.example .env          # then fill in the values described inside
 pnpm db:migrate
 pnpm dev                      # api, ai-engine, worker and web together
+pnpm test                     # unit tests; no database or Redis needed
 ```
 
 Open <http://localhost:5173>, sign in with GitHub, create a project and connect a repository.
