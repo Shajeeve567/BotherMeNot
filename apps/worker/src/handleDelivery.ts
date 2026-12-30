@@ -24,6 +24,7 @@ export async function handleDelivery(job: Job<ProcessNotificationJobData>): Prom
     if (!delivery.channelId) return fail("Channel was removed");
     const channel = await notificationChannelsRepo.findWithSecretById(delivery.channelId, delivery.projectId);
     if (!channel) return fail("Channel was removed");
+    if (channel.secret === null) return fail("This channel has no saved secret");
 
     const sender = getSender(channel.channelType);
     if (!sender) return fail("This channel type is not supported");

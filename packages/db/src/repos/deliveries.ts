@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, lte, sql } from "drizzle-orm";
 import { db } from "../client.js";
 import { deliveries, notificationChannels, signals, type DeliveryRow, type DeliveryStatus } from "../schema.js";
 
@@ -64,7 +64,7 @@ export const deliveriesRepo = {
   async incrementAttempts(id: string): Promise<number | undefined> {
     const [row] = await db
       .update(deliveries)
-      .set({ attempts: sql`${deliveries.attempts} + 1` })
+      .set({ attempts: sql`${deliveries.attempts} + 1`, updatedAt: new Date() })
       .where(eq(deliveries.id, id))
       .returning({ attempts: deliveries.attempts });
     return row?.attempts;
@@ -74,13 +74,36 @@ export const deliveriesRepo = {
   async markSent(id: string): Promise<void> {
     await db
       .update(deliveries)
-      .set({ status: "sent", sentAt: new Date(), error: null })
+      .set({ status: "sent", sentAt: new Date(), error: null, updatedAt: new Date() })
       .where(eq(deliveries.id, id));
   },
 
   /** Records why sending failed. `message` must be fixed, user-safe text. */
   async markFailed(id: string, message: string): Promise<void> {
-    await db.update(deliveries).set({ status: "failed", error: message }).where(eq(deliveries.id, id));
+    await db
+      .update(deliveries)
+      .set({ status: "failed", error: message, updatedAt: new Date() })
+      .where(eq(deliveries.id, id));
+  },
+
+  async prepareRetry(id: string, projectId: string): Promise<DeliveryRow | undefined> {
+    const [row] = await db
+      .update(deliveries)
+      .set({ status: "pending", attempts: 0, error: null, sentAt: null, updatedAt: new Date() })
+      .where(
+        and(eq(deliveries.id, id), eq(deliveries.projectId, projectId), eq(deliveries.status, "failed"))
+      )
+      .returning();
+    return row;
+  },
+
+  async listPendingBefore(cutoff: Date, limit: number): Promise<DeliveryRow[]> {
+    return db
+      .select()
+      .from(deliveries)
+      .where(and(eq(deliveries.status, "pending"), lte(deliveries.updatedAt, cutoff)))
+      .orderBy(asc(deliveries.updatedAt), asc(deliveries.id))
+      .limit(limit);
   },
 
   /**
@@ -136,6 +159,9 @@ export const deliveriesRepo = {
 
   /** A temporary failure with attempts left: keeps status "pending", records why. */
   async recordRetry(id: string, reason: string): Promise<void> {
-    await db.update(deliveries).set({ error: reason }).where(eq(deliveries.id, id));
+    await db
+      .update(deliveries)
+      .set({ error: reason, updatedAt: new Date() })
+      .where(eq(deliveries.id, id));
   },
 };

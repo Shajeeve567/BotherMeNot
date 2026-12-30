@@ -143,7 +143,6 @@ export const projectRules = pgTable(
 export type ProjectRuleRow = typeof projectRules.$inferSelect;
 export type NewProjectRuleRow = typeof projectRules.$inferInsert;
 
-// Where a project's alerts are sent. One channel per type per project for now.
 export const notificationChannels = pgTable(
   "notification_channels",
   {
@@ -151,20 +150,16 @@ export const notificationChannels = pgTable(
     projectId: uuid("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    channelType: text("channel_type").notNull(), // "slack", future: "discord", "email", "pagerduty"
-    label: text("label"), // what the user calls it, e.g. "#alerts". Not secret.
-    // The Slack webhook URL: anyone holding it can post to the channel, so it is encrypted
-    // like the AI keys (v1.<iv>.<tag>.<ciphertext>, see crypto.ts) and never sent back out.
-    secretEncrypted: text("secret_encrypted").notNull(),
-    secretHint: text("secret_hint").notNull(), // last 4 characters, safe to show
+    channelType: text("channel_type").notNull(),
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    label: text("label"),
+    secretEncrypted: text("secret_encrypted"),
+    secretHint: text("secret_hint"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
-    projectTypeUnique: unique("notification_channels_project_type_unique").on(
-      table.projectId,
-      table.channelType
-    ),
+    projectIdx: index("notification_channels_project_idx").on(table.projectId),
   })
 );
 
@@ -238,11 +233,13 @@ export const deliveries = pgTable(
     error: text("error"),
     sentAt: timestamp("sent_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
     // A retry or a repeated job finds the same row instead of messaging twice.
     signalChannelUnique: unique("deliveries_signal_channel_unique").on(table.signalId, table.channelId),
     projectCreatedIdx: index("deliveries_project_created_idx").on(table.projectId, table.createdAt),
+    pendingUpdatedIdx: index("deliveries_pending_updated_idx").on(table.status, table.updatedAt),
   })
 );
 

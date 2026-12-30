@@ -57,7 +57,7 @@ export async function registerNotificationChannelRoutes(app: FastifyInstance): P
         if (!saved) return reply.code(404).send({ error: "This channel isn't connected yet" });
 
         const channel = await notificationChannelsRepo.findWithSecretById(saved.id, id);
-        if (!channel) return reply.code(404).send({ error: "This channel isn't connected yet" });
+        if (!channel?.secret) return reply.code(404).send({ error: "This channel isn't connected yet" });
 
         const result = await sender.send(channel.secret, testAlert());
         return result.ok ? { sent: true } : { sent: false, reason: result.reason };

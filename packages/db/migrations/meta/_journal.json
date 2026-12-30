@@ -78,6 +78,13 @@
       "when": 1798106233173,
       "tag": "0010_classy_mockingbird",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798652647210,
+      "tag": "0011_curly_mantis",
+      "breakpoints": true
     }
   ]
 }

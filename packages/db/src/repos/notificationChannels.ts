@@ -7,20 +7,31 @@ export interface CreateNotificationChannelInput {
   projectId: string;
   channelType: string;
   label?: string | null;
-  secret: string;
+  config?: Record<string, unknown>;
+  secret?: string | null;
 }
 
-export type UpsertNotificationChannelInput = Omit<CreateNotificationChannelInput, "projectId">;
+export interface UpdateNotificationChannelInput {
+  label?: string | null;
+  config?: Record<string, unknown>;
+  secret?: string;
+}
+
+export type UpsertNotificationChannelInput = Omit<
+  CreateNotificationChannelInput,
+  "projectId" | "secret" | "config"
+> & { secret: string };
+
 export type PublicNotificationChannel = Omit<NotificationChannelRow, "secretEncrypted">;
 export interface NotificationChannelWithSecret extends PublicNotificationChannel {
-  secret: string;
+  secret: string | null;
 }
 
-// Public reads and writes never select the encrypted credential.
 const publicColumns = {
   id: notificationChannels.id,
   projectId: notificationChannels.projectId,
   channelType: notificationChannels.channelType,
+  config: notificationChannels.config,
   label: notificationChannels.label,
   secretHint: notificationChannels.secretHint,
   createdAt: notificationChannels.createdAt,
@@ -28,35 +39,77 @@ const publicColumns = {
 };
 
 function secretValues(secret: string, projectId: string) {
-  if (!secret.trim()) throw new Error("Notification channel secret is required");
+  const value = secret.trim();
+  if (!value) throw new Error("Notification channel secret is required");
   return {
-    secretEncrypted: encryptSecret(secret, projectId),
-    secretHint: secret.slice(-4),
+    secretEncrypted: encryptSecret(value, projectId),
+    secretHint: value.slice(-4),
   };
+}
+
+function optionalSecretValues(secret: string | null | undefined, projectId: string) {
+  if (secret === undefined || secret === null) {
+    return { secretEncrypted: null, secretHint: null };
+  }
+  return secretValues(secret, projectId);
 }
 
 export const notificationChannelsRepo = {
   async create(input: CreateNotificationChannelInput): Promise<PublicNotificationChannel> {
-    const { secret, ...channel } = input;
+    const { secret, config, ...channel } = input;
     const [row] = await db
       .insert(notificationChannels)
-      .values({ ...channel, ...secretValues(secret, input.projectId) })
+      .values({
+        ...channel,
+        config: config ?? {},
+        ...optionalSecretValues(secret, input.projectId),
+      })
       .returning(publicColumns);
     if (!row) throw new Error("Failed to create notification channel");
     return row;
   },
 
-  // Replace the secret atomically. Omit label to preserve it; pass null to clear it.
+  async updateForProject(
+    id: string,
+    projectId: string,
+    input: UpdateNotificationChannelInput
+  ): Promise<PublicNotificationChannel | undefined> {
+    const changes: Partial<typeof notificationChannels.$inferInsert> = { updatedAt: new Date() };
+    if (input.label !== undefined) changes.label = input.label;
+    if (input.config !== undefined) changes.config = input.config;
+    if (input.secret !== undefined) Object.assign(changes, secretValues(input.secret, projectId));
+
+    const [row] = await db
+      .update(notificationChannels)
+      .set(changes)
+      .where(and(eq(notificationChannels.id, id), eq(notificationChannels.projectId, projectId)))
+      .returning(publicColumns);
+    return row;
+  },
+
   async upsert(projectId: string, input: UpsertNotificationChannelInput): Promise<PublicNotificationChannel> {
     const { channelType, label, secret } = input;
     const credentials = secretValues(secret, projectId);
+    const [existing] = await db
+      .select({ id: notificationChannels.id })
+      .from(notificationChannels)
+      .where(and(eq(notificationChannels.projectId, projectId), eq(notificationChannels.channelType, channelType)))
+      .orderBy(asc(notificationChannels.createdAt))
+      .limit(1);
+
+    if (existing) {
+      const [row] = await db
+        .update(notificationChannels)
+        .set({ ...credentials, ...(label !== undefined ? { label } : {}), updatedAt: new Date() })
+        .where(eq(notificationChannels.id, existing.id))
+        .returning(publicColumns);
+      if (!row) throw new Error("Failed to save notification channel");
+      return row;
+    }
+
     const [row] = await db
       .insert(notificationChannels)
       .values({ projectId, channelType, label, ...credentials })
-      .onConflictDoUpdate({
-        target: [notificationChannels.projectId, notificationChannels.channelType],
-        set: { ...credentials, ...(label !== undefined ? { label } : {}), updatedAt: new Date() },
-      })
       .returning(publicColumns);
     if (!row) throw new Error("Failed to save notification channel");
     return row;
@@ -67,7 +120,11 @@ export const notificationChannelsRepo = {
       .select(publicColumns)
       .from(notificationChannels)
       .where(eq(notificationChannels.projectId, projectId))
-      .orderBy(asc(notificationChannels.channelType));
+      .orderBy(
+        asc(notificationChannels.channelType),
+        asc(notificationChannels.createdAt),
+        asc(notificationChannels.id)
+      );
   },
 
   async findPublicByProjectAndType(
@@ -78,11 +135,11 @@ export const notificationChannelsRepo = {
       .select(publicColumns)
       .from(notificationChannels)
       .where(and(eq(notificationChannels.projectId, projectId), eq(notificationChannels.channelType, channelType)))
+      .orderBy(asc(notificationChannels.createdAt))
       .limit(1);
     return row;
   },
 
-  // Delivery worker only. Require the project as well as the channel ID.
   async findWithSecretById(id: string, projectId: string): Promise<NotificationChannelWithSecret | undefined> {
     const [row] = await db
       .select()
@@ -91,10 +148,12 @@ export const notificationChannelsRepo = {
       .limit(1);
     if (!row) return undefined;
     const { secretEncrypted, ...channel } = row;
-    return { ...channel, secret: decryptSecret(secretEncrypted, projectId) };
+    return {
+      ...channel,
+      secret: secretEncrypted === null ? null : decryptSecret(secretEncrypted, projectId),
+    };
   },
 
-  // Edit display metadata without requiring the secret again.
   async updateLabelForProject(
     id: string,
     projectId: string,

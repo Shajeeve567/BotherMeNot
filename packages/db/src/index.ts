@@ -47,6 +47,7 @@ export { sourceConnectionsRepo } from "./repos/sourceConnections.js";
 export {
   notificationChannelsRepo,
   type CreateNotificationChannelInput,
+  type UpdateNotificationChannelInput,
   type UpsertNotificationChannelInput,
   type PublicNotificationChannel,
   type NotificationChannelWithSecret,
