@@ -25,7 +25,7 @@ export async function registerNotificationChannelRoutes(app: FastifyInstance): P
         if (!sender) return reply.code(404).send({ error: "Unknown channel type" });
 
         const body = upsertNotificationChannelSchema.parse(request.body);
-        const problem = sender.validateSecret(body.secret);
+        const problem = sender.validateTarget({ config: {}, secret: body.secret });
         if (problem) return reply.code(400).send({ error: problem });
 
         const channel = await notificationChannelsRepo.upsert(id, {
@@ -57,9 +57,9 @@ export async function registerNotificationChannelRoutes(app: FastifyInstance): P
         if (!saved) return reply.code(404).send({ error: "This channel isn't connected yet" });
 
         const channel = await notificationChannelsRepo.findWithSecretById(saved.id, id);
-        if (!channel?.secret) return reply.code(404).send({ error: "This channel isn't connected yet" });
+        if (!channel) return reply.code(404).send({ error: "This channel isn't connected yet" });
 
-        const result = await sender.send(channel.secret, testAlert());
+        const result = await sender.send({ config: channel.config, secret: channel.secret }, testAlert());
         return result.ok ? { sent: true } : { sent: false, reason: result.reason };
     });
 }

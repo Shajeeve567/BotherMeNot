@@ -20,12 +20,14 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@bother-me-not/contracts": "workspace:*",
     "@bother-me-not/domain": "workspace:*",
     "@bother-me-not/queue": "workspace:*",
-    "@bother-me-not/contracts": "workspace:*"
+    "nodemailer": "^11.4.1"
   },
   "devDependencies": {
     "@types/node": "^22.1.0",
+    "@types/nodemailer": "^8.0.2",
     "typescript": "^5.5.4"
   }
 }

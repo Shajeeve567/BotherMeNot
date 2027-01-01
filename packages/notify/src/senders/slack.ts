@@ -1,5 +1,5 @@
 import { validateSlackWebhookUrl } from "@bother-me-not/contracts";
-import type { Alert, ChannelSender, SendResult, Urgency } from "../types.js";
+import type { Alert, ChannelSender, ChannelTarget, SendResult, Urgency } from "../types.js";
 import { isTemporaryStatus, postJson } from "../http.js";
 
 export { validateSlackWebhookUrl };
@@ -72,12 +72,23 @@ export async function sendSlackMessage(webhookUrl: string, alert: Alert): Promis
     return { ok: false, permanent: false, reason: "Couldn't reach Slack. Will try again." };
   }
 
-  const { status } = outcome;
+  const { status, retryAfterMs } = outcome;
+  const retry = retryAfterMs === null ? {} : { retryAfterMs };
   if (status === 429) {
-    return { ok: false, permanent: false, reason: "Slack is rate limiting messages. Will try again." };
+    return {
+      ok: false,
+      permanent: false,
+      reason: "Slack is rate limiting messages. Will try again.",
+      ...retry,
+    };
   }
   if (isTemporaryStatus(status)) {
-    return { ok: false, permanent: false, reason: "Slack had a temporary problem. Will try again." };
+    return {
+      ok: false,
+      permanent: false,
+      reason: "Slack had a temporary problem. Will try again.",
+      ...retry,
+    };
   }
   if (status === 403 || status === 404 || status === 410) {
     return {
@@ -90,9 +101,24 @@ export async function sendSlackMessage(webhookUrl: string, alert: Alert): Promis
   return { ok: false, permanent: true, reason: "Slack rejected the message." };
 }
 
+export function validateSlackTarget(target: ChannelTarget): string | null {
+  if (target.secret === null) return "The saved Slack webhook URL is missing. Reconnect Slack.";
+  return validateSlackWebhookUrl(target.secret);
+}
+
 export const slackSender: ChannelSender = {
   type: "slack",
-  validateSecret: validateSlackWebhookUrl,
+  availability: () => ({ available: true, reason: null }),
+  validateTarget: validateSlackTarget,
   render: renderSlackMessage,
-  send: sendSlackMessage,
+  send: async (target, alert) => {
+    if (target.secret === null) {
+      return {
+        ok: false,
+        permanent: true,
+        reason: "The saved Slack webhook URL is missing. Reconnect Slack.",
+      };
+    }
+    return sendSlackMessage(target.secret, alert);
+  },
 };

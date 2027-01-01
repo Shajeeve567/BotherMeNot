@@ -1,26 +1,38 @@
+import type { NotificationChannelType } from "@bother-me-not/contracts";
 import type { SignalType } from "@bother-me-not/domain";
-export type ChannelType = "slack";
+
+export type ChannelType = NotificationChannelType;
 
 export type Urgency = "high" | "medium" | "low";
 
 export interface Alert {
   urgency: Urgency;
-  summary: string; // the AI's one-line summary
-  reason: string; // why the AI thought it was worth sending
+  summary: string;
+  reason: string;
   eventType: SignalType;
-  repo: string; // "owner/name"
-  title: string; // PR / issue / CI run title
-  url: string | null; // link back to GitHub; null if the event had none
+  repo: string;
+  title: string;
+  url: string | null;
+}
+
+export interface ChannelTarget {
+  config: unknown;
+  secret: string | null;
+}
+
+export interface ChannelAvailability {
+  available: boolean;
+  reason: string | null;
 }
 
 export type SendResult =
   | { ok: true }
-  | { ok: false; permanent: boolean; reason: string };
-
+  | { ok: false; permanent: boolean; reason: string; retryAfterMs?: number };
 
 export interface ChannelSender {
   type: ChannelType;
-  validateSecret(secret: string): string | null;
+  availability(): ChannelAvailability;
+  validateTarget(target: ChannelTarget): string | null;
   render(alert: Alert): unknown;
-  send(secret: string, alert: Alert): Promise<SendResult>;
+  send(target: ChannelTarget, alert: Alert): Promise<SendResult>;
 }
